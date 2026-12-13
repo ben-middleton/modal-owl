@@ -1,11 +1,30 @@
-# Rust and Protégé builds
+# Cargo, Protégé and local copies of plugin builds
 /target/
 /protege/build/
 *.class
+*.jar
+*.jar.bak
 
 # Python build script caches
 __pycache__/
-*.pyc
+*.py[co]
+
+# LaTeX intermediates, including builds launched from the repository root.
+# Keep each published PDF alongside its .tex source.
+*.aux
+*.log
+*.out
+*.toc
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.fls
+*.fdb_latexmk
+*.synctex
+*.synctex.gz
+*.synctex.gz(busy)
+*.pdfsync
 
 # Local editor and macOS files
 *.swp

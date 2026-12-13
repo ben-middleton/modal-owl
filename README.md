@@ -1,152 +1,122 @@
 # ModalOWL
 
-ModalOWL extends OWL 2 EL with an S4 possibility operator, `possible`. The reasoner determines whether one class expression is a subclass of another and computes the hierarchy of named classes. Classification remains polynomial in the size of the ontology.
+ModalOWL ships two reasoners in one Protégé Desktop plugin. Both are also available on the command line and through the OWLAPI.
 
-A subclass axiom applies in every accessible possible world. The operator `possible` may occur on either side of the inclusion.
+| Protégé reasoner | Language | Accessibility | CLI | Paper |
+| --- | --- | --- | --- | --- |
+| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possible` | S4, reflexive and transitive | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
+| **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possible` and `necessary` | S5, reflexive, transitive and symmetric | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
 
-| Subclass axiom | Interpretation in each accessible possible world |
-| --- | --- |
-| `A SubClassOf B` | Every instance of `A` belongs to `B` in that world. |
-| `A SubClassOf possible B` | Every instance of `A` belongs to `B` in some possible world accessible from that world. |
-| `possible A SubClassOf B` | Every object in that world that could be an instance of `A` already belongs to `B` there. |
+Both reasoners distinguish facts at the actual world from laws that hold at every accessible world. The choice of reasoner can change the answer even when an ontology uses only EL constructors and possibility.
 
-The project includes a Rust reasoner, a command-line interface for OWL documents, and a Protégé Desktop plugin. The [paper](formal-results/paper/adding-a-possibility-operator-to-el.pdf) and [Lean development](formal-results/README.md) describe the classification procedure and its formal basis.
+Each paper has its own directory containing the PDF and LaTeX source. See [building the papers](formal-results/README.md#building-the-papers) for the commands and [Lean verification](formal-results/README.md) for the proofs.
 
-## Subclass inference
+## Try it
 
-The weather ontology, available in [Manchester syntax](examples/weather.omn) and [Turtle](examples/weather.ttl), contains three axioms relevant to classification.
-
-```text
-Storm SubClassOf WeatherEvent
-ForecastedStorm SubClassOf possible Storm
-PossibleWeatherEvent EquivalentTo possible WeatherEvent
-```
-
-The first axiom holds in every accessible possible world. Any such world in which an object is a storm also establishes that the object is a weather event. This gives the following inclusion.
-
-```text
-possible Storm SubClassOf possible WeatherEvent
-```
-
-Combining this inclusion with the second axiom and the definition of `PossibleWeatherEvent` yields the following entry in the inferred class hierarchy.
-
-```text
-ForecastedStorm SubClassOf PossibleWeatherEvent
-```
-
-The stronger inclusion `ForecastedStorm SubClassOf WeatherEvent` does not follow. A counterexample consists of a forecasted storm that is absent from the class `WeatherEvent` in one world and belongs to `Storm` in another world accessible from the first.
+Build with Python 3, Rust and Cargo, a JDK supporting `javac --release 11` and Protégé Desktop 5.6.1 with its OWLAPI and [HermiT](https://www.uni-ulm.de/en/in/institute-of-artificial-intelligence/research/software/hermit/) bundles. The build looks in `/Applications/Protégé.app/Contents` on macOS. For other locations, set `PROTEGE_HOME` to the directory containing `bundles/` and `plugins/`.
 
 <a id="build-and-try-it"></a>
 
-## Installation and classification
-
-The build requires Cargo, Python 3, a JDK with support for `javac --release 11`, and Protégé Desktop 5.6.1 with its OWLAPI and HermiT bundles. The default Protégé location on macOS is `/Applications/Protégé.app/Contents`. For other installations, set `PROTEGE_HOME` to the directory containing `bundles/` and `plugins/`.
-
-Run the build from the repository root.
-
 ```sh
 python3 protege/build.py
+./modalowl --el subclass examples/actual.omn Child 'possible (Adult and possible Child)'  # false
+./modalowl --dl subclass examples/actual.omn Child 'possible (Adult and possible Child)'  # true
 ```
 
-The `subclass` command tests a single inclusion. The following queries reproduce the derivation above and test the stronger inclusion.
+Run the build once after cloning. It creates `protege/build/modalowl.jar` for both reasoners and the classpath used by `./modalowl`. Git ignores the generated files in `protege/build/` and `target/`. Keep any plugin backups outside those directories.
+
+In [this ontology](examples/actual.omn) every child could be an adult. In S5, the world in which the child is an adult can see the original world, so the individual there could be a child. In S4, there may be no way back.
+
+Use Modal DL for necessity, negation, unions, universal restrictions, qualified cardinalities, inverse and symmetric properties, and other DL constructs.
+
+```sh
+./modalowl consistent examples/crew.omn                                         # true
+./modalowl instance examples/crew.ttl sky 'necessary (Pilot or Navigator)'     # true
+./modalowl instance examples/crew.omn sky 'necessary Pilot'                    # false
+./modalowl instance examples/crew.omn sky 'necessary possible Pilot'           # true
+./modalowl instance examples/crew.ttl lee 'worksWith value sky'                # true
+./modalowl instance examples/crew.ttl lee 'necessary (worksWith value sky)'    # false
+```
+
+In the crew ontology ([Manchester](examples/crew.omn) · [Turtle](examples/crew.ttl)), Sky is currently a navigator and could be a pilot. The two classes are disjoint. Sky belongs to `Qualified`, defined as `necessary (Pilot or Navigator)` via the class `Crew`. The role can change even though membership in the union is necessary. S5 also guarantees that the possibility of being a pilot persists at every accessible world.
+
+The ontology declares `worksWith` symmetric. The asserted edge from Sky to Lee implies a reverse edge at the actual world. The symmetry law applies everywhere, while the edge itself can be absent elsewhere.
+
+## Protégé Desktop
+
+1. Copy `protege/build/modalowl.jar` into Protégé’s `plugins/` directory, replacing any older ModalOWL bundle. Restart Protégé. The JAR contains the native EL engine for the build machine’s OS and CPU. Build once per target platform.
+2. Open a Manchester, Turtle or RDF/XML document using **File → Open…**. The plugin also handles imports resolved through the ontology catalog.
+3. Select **Reasoner → Modal EL** or **Reasoner → Modal DL**, then **Reasoner → Start reasoner**. Both choices use the same document formats and editors. Modal EL reports a profile error if the ontology uses `necessary` or other constructs outside its fragment.
+4. Under **Entities → Classes**, use **+** beside **SubClass Of** or **Equivalent To**. Try `possible Adult` with either reasoner. With Modal DL the editor also accepts `necessary (Pilot or Navigator)` and `possible (Pilot and (worksWith exactly 1 Pilot))`. For a complex left side, use **General class axioms**, for example `possible Pilot SubClassOf necessary possible Pilot`.
+5. Synchronize the reasoner after edits. Saving in any of the three formats writes the public modal syntax.
+
+## Command-line reference
+
+Place `--el` or `--dl` before the command. Omitting the flag selects Modal DL. The reasoner stays fixed for the entire imports closure and query.
+
+| Command after `./modalowl` | Result |
+| --- | --- |
+| `consistent FILE` | Whether the ontology has a model |
+| `satisfiable FILE C` | Whether `C` can have an instance at the actual world of some model |
+| `instance FILE a C` | Whether every model satisfies `C(a)` at its actual world |
+| `subclass FILE X Y` | Whether `X` is contained in `Y` at **every** accessible world in every model |
+| `classify FILE` | All entailed inclusions between named classes, including reflexive pairs and both directions of equivalences |
+
+Quote Manchester expressions containing spaces or braces. An ambiguous short name can be written as a full IRI in angle brackets. A `false` entailment answer means a counterexample exists. For inconsistent ontologies `consistent` returns `false` and other commands return `inconsistent`. Input errors are reported on standard error with a nonzero exit status.
+
+The weather example ([Manchester](examples/weather.omn) · [Turtle](examples/weather.ttl)) has `Storm SubClassOf WeatherEvent` and `ForecastedStorm SubClassOf possible Storm`. The storm witness is also a weather event, so the forecast implies a possible weather event. Being a weather event at the point of the forecast is a stronger conclusion.
 
 ```sh
 ./modalowl subclass examples/weather.omn 'possible Storm' 'possible WeatherEvent'  # true
 ./modalowl subclass examples/weather.ttl ForecastedStorm PossibleWeatherEvent      # true
 ./modalowl subclass examples/weather.ttl ForecastedStorm WeatherEvent              # false
-```
-
-The `classify` command computes all entailed inclusions between named classes, including reflexive pairs and both directions of each equivalence.
-
-```sh
+./modalowl subclass examples/weather.ttl 'possible Storm' 'necessary possible Storm'  # true
 ./modalowl classify examples/weather.ttl
 ```
 
-### Command-line reference
-
-| Command | Result |
-| --- | --- |
-| `subclass FILE X Y` | Whether the ontology entails `X SubClassOf Y` |
-| `classify FILE` | The inferred subclass relation on named classes |
-| `consistent FILE` | Whether the ontology has a model |
-| `satisfiable FILE C` | Whether `C` can have an instance at a world satisfying the ontology |
-| `instance FILE a C` | Whether the ontology entails the class assertion `C(a)` |
-
-Class expressions use Manchester syntax. Enclose arguments containing spaces or braces in shell quotes. For an ambiguous short name, supply the full IRI in angle brackets and quote the argument.
-
-A `false` result for an entailment query indicates that a counterexample exists. For an inconsistent ontology, `consistent` returns `false` and the other commands return `inconsistent`.
-
-## Classification in Protégé
-
-1. Copy `protege/build/modalowl.jar` into the Protégé Desktop `plugins/` directory and restart Protégé. The bundle contains a native executable and requires a separate build for each operating system and CPU architecture.
-2. Open the ontology using **File → Open…**. The plugin supports Manchester syntax, Turtle, and RDF/XML, including imports resolved through the ontology catalog.
-3. Select **Reasoner → Modal OWL**, then **Reasoner → Start reasoner**. For the weather ontology, the inferred class hierarchy places `ForecastedStorm` under `PossibleWeatherEvent`.
-
-In **Entities → Classes**, select a class and use **+** beside **SubClass Of** or **Equivalent To** to enter a class expression such as `possible Storm`. The standard **Class expression editor** recognizes `possible` and uses the current entity names and labels.
-
-For an axiom with a complex subclass expression, enter the complete axiom in **General class axioms**, for example `possible Storm SubClassOf possible WeatherEvent`. Synchronize the reasoner after edits to update the inferred hierarchy.
-
-## Profile and semantics
+## Syntax and semantics
 
 ### Class expressions
 
-ModalOWL adds one production to the [OWL 2 EL grammar](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL).
+Modal EL accepts `possible` wherever its profile permits a class expression. Modal DL accepts both operators wherever OWL 2 DL permits a class expression, including in domains, object property ranges, assertions, keys and other modal expressions. Both bind more tightly than `and` or `or` in [Manchester syntax](https://www.w3.org/TR/owl2-manchester-syntax/).
 
-```text
-ClassExpression ::= PossibilityOf(ClassExpression)
-```
-
-The operator may occur wherever the profile permits a class expression, including within another possibility, a property domain or range, an assertion, or a key. Two possibility expressions are structurally equivalent exactly when their operands are structurally equivalent.
-
-In Manchester syntax, `possible` binds more tightly than `and`. Parentheses determine which conditions must hold in the same possible world.
-
-| Expression | Interpretation at a world `w` |
+| Expression | Meaning for an object at a world |
 | --- | --- |
-| `possible A and B` | The object belongs to `B` at `w` and to `A` in some possible world accessible from `w`. |
-| `possible (A and B)` | The object belongs to both classes in a single possible world accessible from `w`. |
-| `possible A and possible B` | The object belongs to each class in some possible world accessible from `w`. The two worlds may differ. |
+| `possible A and B` | The object is currently a `B` and can be an `A`. |
+| `possible (A and B)` | It is both an `A` and a `B` in a single accessible world. |
+| `possible A and possible B` | It satisfies each class somewhere. The witnesses may be different worlds. |
+| `necessary (A or B)` | Wherever it exists in the accessible worlds, it satisfies at least one of the two classes. |
+| `necessary not A` | It cannot be an `A`. |
 
-The RDF representation follows the [OWL blank-node mapping](https://www.w3.org/TR/owl2-mapping-to-rdf/) for unary class expressions. ModalOWL defines the predicate `http://www.w3.org/2002/07/owl#possibilityOf`. Each possibility expression has exactly one such triple, with the operand as its object.
+In [RDF](https://www.w3.org/TR/owl2-mapping-to-rdf/), each modal expression is a class blank node with exactly one operand. The extension predicates are `http://www.w3.org/2002/07/owl#possibilityOf` and `http://www.w3.org/2002/07/owl#necessityOf`. They require a modal-aware parser.
 
 ```turtle
-:ForecastedStorm rdfs:subClassOf [ a owl:Class ; owl:possibilityOf :Storm ] .
+@prefix : <https://example.org/crew#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+
+:Qualified owl:equivalentClass [ a owl:Class ; owl:necessityOf :Crew ] .
+:sky a [ a owl:Class ; owl:possibilityOf :Pilot ] .
 ```
 
-### Subclass axioms in S4
+### Modal DL and varying domains
 
-At a world `w`, the axiom `X SubClassOf Y` holds if, for every possible world `v` accessible from `w`, the extension of `X` at `v` is a subset of the extension of `Y` at `v`. An object belongs to `possible C` at `v` if the same object belongs to `C` in some possible world accessible from `v`.
+Accessibility is reflexive, symmetric and transitive. Every world reachable from the actual world sees that same collection of worlds. Each world has a nonempty object domain. Classes, ordinary properties and object domains may vary. Data values and the datatype map are shared. Individual names are rigid and present everywhere. Two different names may denote the same object.
 
-Accessibility is reflexive and transitive. These conditions give rise to several useful classification rules.
+For an object `x` in the current world, `possible C` holds when `x` belongs to `C` in some accessible world. `necessary C` holds when `x` belongs to `C` at **every accessible world where it exists**. This preserves the project's varying-domain semantics and makes necessity the dual of possibility.
 
-| Rule | Consequence |
+| Law | Entailment or equivalence |
 | --- | --- |
-| Reflexivity | `C SubClassOf possible C` holds for every class expression `C`. |
-| Transitivity | `possible possible C SubClassOf possible C` holds. Together with reflexivity, this gives equivalence. |
-| Monotonicity of possibility | If `A SubClassOf B` holds, then `possible A SubClassOf possible B` holds. |
+| Duality | `necessary C ≡ not possible not C` |
+| Reflexivity | `necessary C ⊑ C ⊑ possible C` |
+| Repetition | `possible possible C ≡ possible C` and `necessary necessary C ≡ necessary C` |
+| S5 | `necessary possible C ≡ possible C` and `possible necessary C ≡ necessary C` |
+| Rigidity | `possible {a} ≡ {a} ≡ necessary {a}` |
 
-Each possible world has a nonempty object domain. Object domains and interpretations of classes and properties may vary across worlds. All worlds share a data domain. Individual names denote the same objects throughout the model, so `possible {a}` is equivalent to `{a}`. Distinct names may denote the same object.
-
-An ontology is consistent if all its axioms, including imported axioms, hold together at some world in an S4 model. An axiom is entailed if it holds at every such world in every model. Class equivalence, disjointness, and property laws such as domains, ranges, and functionality apply in every accessible world. See [ABox semantics](#abox-semantics) for the scope of assertions about individuals.
-
-### Profile restrictions and diagnostics
-
-The [formal profile](formal-results/README.md) assumes a finite imports closure and retains the OWL 2 EL datatype and role simplicity restrictions. The polynomial classification bound requires every range inherited by the head of a property chain to be inherited by its last property. Equivalent object properties count as mutual subproperties in this check. [Section 4 of the paper](formal-results/paper/adding-a-possibility-operator-to-el.pdf#page=9) explains why a check limited to explicit subproperty axioms can miss a range.
-
-For an ontology or query outside the profile, the CLI reports the first violation on standard error, leaves standard output empty, and exits with status 1. Protégé displays the same diagnostic when reasoning starts.
-
-```text
-Error: Ontology outside the Modal OWL profile.
-
-Axiom: Storm SubClassOf not ForecastedStorm
-Reason: Class negation is unsupported in OWL 2 EL.
-Suggestion: Use DisjointClasses(Storm ForecastedStorm).
-```
-
-The reasoner leaves the ontology unchanged. A suggested revision may affect other entailments, particularly when it introduces a property range.
+Class inclusions, equivalences, disjointness, property laws, keys and datatype definitions hold in every accessible world. The [OWL 2 DL global restrictions](https://www.w3.org/TR/owl2-syntax/#Global_Restrictions_on_Axioms_in_OWL_2_DL) still apply. For example, a symmetric role can occur in a qualified count if simple, while a transitive role cannot. The reasoner checks the imports closure and query expressions and reports profile violations. SWRL rules are outside the profile. The [DL paper, §5](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=7) specifies the regularity condition on role chains used for the complexity bounds.
 
 ## ABox semantics
 
-The **ABox** describes individual objects. ModalOWL evaluates all class assertions and all positive and negative property assertions together at one world, called the **actual world**. Imported assertions apply at that same world. The same facts may hold in other accessible worlds. Their assertion alone imposes no requirement on those worlds.
+The **ABox** describes individual objects. ModalOWL evaluates class assertions and all positive and negative property assertions together at one world, called the **actual world**. Imported assertions apply at that same world. Ordinary facts can vary across worlds. An assertion that contains `possible` or `necessary` can constrain other worlds through the operator.
 
 ### Class assertions
 
@@ -156,6 +126,7 @@ In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examp
 ./modalowl instance examples/actual.omn p Child              # true
 ./modalowl instance examples/actual.omn p Adult              # false
 ./modalowl instance examples/actual.omn p 'possible Adult'   # true
+./modalowl instance examples/actual.omn p 'necessary Child'  # false
 ./modalowl subclass examples/actual.omn '{p}' Child          # false
 ```
 
@@ -186,51 +157,65 @@ Under the open-world assumption, a missing fact can be unknown. To check a posit
 
 ### Necessary facts and keys
 
-Use a singleton class on the left of a subclass axiom to impose a requirement throughout the accessible worlds. For example, `{train} SubClassOf at value north` requires the train to be at North in every accessible world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
+An assertion of `necessary C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires the train to be at North in every accessible world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
 
 **Keys remain necessary.** A key compares values within each accessible world. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
 
-See the [formal semantics and query translation](formal-results/pointed-membership.md) for the precise entailment tests.
+## How reasoning works
 
-## Polynomial classification
+### Modal EL
 
-### Subsumption tests
+The [EL compiler](protege/src/main/java/org/modalowl/ElCompiler.java) checks the profile and sends the imports closure and queries to the bundled [Rust classifier](src/modal.rs). It checks the chain-range condition after expanding equivalent object properties into mutual inclusions. Every range inherited by the head of a property chain must also be inherited by its last property.
 
-To test `X SubClassOf Y`, the reasoner introduces an object of type `X` and applies the completion rules. The inclusion follows if the rules derive `Y` for that object or lead to a contradiction. The [native protocol](src/protocol.rs) groups queries by subclass expression so that one completion can determine multiple superclasses.
+S4 permits an accessible world to have fewer reachable worlds than the actual one. The classifier uses saturation to propagate the consequences of possibility, keeping separate tests for the actual facts and for necessary inclusions. The [Modal EL paper](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) ([LaTeX](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.tex)) proves P-completeness for the four decision problems under the range condition. See the [EL verification](formal-results/README.md#original-owl-2-el-and-s4-result) for the assumptions and query bounds.
 
-The [modal algorithm](src/modal.rs) assigns a proxy to each modal subexpression. A requirement of the form `possible C` can activate a separate test for membership in `C`, either for an arbitrary object or for a named individual. Each test maintains a local completion graph. Results propagate back to the objects that required the possibility, and equalities between individual names propagate to every active test.
+### Modal DL
 
-When the ontology contains actual assertions, a separate test represents the world satisfying those assertions. Only named objects must be shared with the subclass test. This permits a counterexample to an inclusion to involve an object absent from the actual world. [Section 4.5 of the paper](formal-results/paper/adding-a-possibility-operator-to-el.pdf#page=16) describes the direct algorithm.
+The [compiler](protege/src/main/java/org/modalowl/Compiler.java) translates modal expressions to ordinary OWL 2 DL queries. The [S5 decision procedure](protege/src/main/java/org/modalowl/S5.java) uses [HermiT](protege/src/main/java/org/modalowl/LocalDl.java) for the local consistency checks.
 
-### Completion and reuse
+When the laws and query permit it, a fresh reflexive, symmetric, transitive counterpart property implements `possible` with `some` and `necessary` with `only`. The property never enters a count or a self restriction. This is sufficient for many ontologies, including the weather example.
 
-The Rust `Classifier` [indexes rules](src/rules.rs) once per batch. Each new label or edge triggers only the rules that use it. A [local completion graph](src/local.rs) contains the test object, the named objects, and at most one witness template per existential restriction on an object property. Each template records its incoming role and filler so that the reasoner can apply the appropriate ranges. The property-chain restriction covers derived edges.
+Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possible {a}`. The general procedure shares the equality of names and the truth of modal subexpressions across worlds. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
 
-The graph distinguishes self-loops from cycles between templates. Nominals and keys on named individuals can merge nodes. Data witnesses carry a finite datatype mask and an optional decoded literal value. Functional properties force compatible witnesses for the same subject to merge and expose contradictions between incompatible requirements.
+The [two-successor example](examples/successors.omn) from the [Modal DL paper, Example 4](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=6) requires two distinct successors in `A`. They can share the same possibilities without counting as one object.
 
-Tests without rigid names can reuse results from other possible worlds across queries. After a consistency check, the [independence check](src/rules.rs) permits a query without names to run in a separate component when the ontology has no actual assertions, the universal role cannot connect components, and only nominal subjects can require expressions containing individual names.
+```sh
+./modalowl --dl consistent examples/successors.omn                                 # true
+./modalowl --dl instance examples/successors.omn a 'r min 2 (necessary possible E)'  # true
+./modalowl --dl instance examples/successors.omn a 'r min 2 E'                        # false
+./modalowl --dl satisfiable examples/successors.omn C                                # false
+```
 
-### Complexity
+[*Modal DL with S5 Possibility and Necessity*](formal-results/papers/modal-dl/modal-dl-s5.pdf) ([LaTeX](formal-results/papers/modal-dl/modal-dl-s5.tex)) gives tight combined complexity bounds.
 
-For `m` modal subexpressions and `n` rigid names, the direct algorithm uses at most `2 + m(1+n)` tests. The additional test for actual assertions contributes at most `mn` transfers of named memberships beyond the usual `n² + m(1+n)(m+n+mn)` equality and transfer entries.
+| Role hierarchies | Consistency and actual satisfiability | Subsumption and instance entailment |
+| --- | --- | --- |
+| Regular SROIQ | N2ExpTime-complete | co-N2ExpTime-complete |
+| Polynomial-time constructible role automata, including the chain-free case | NExpTime-complete | co-NExpTime-complete |
 
-For `q` compiled expressions and `r` roles, each local graph contains O(q) nodes, O(q²) class labels, and O(rq²) edges. At most O(q) object merges occur. Between merges, each pass that changes the graph adds a fact. Property-chain evaluation composes sets of endpoints at each position, and each data-witness merge reduces the number of witnesses. Both the cost per pass and the number of passes are polynomial. Repeating the procedure for all named classes preserves the polynomial bound.
+[Lean verifies the upper and lower bounds](formal-results/proof-map.md) for the object language, including the cost of computing the full named hierarchy. The results extend to unary datatypes under the capacity hypothesis in §7.1. Section 5 explains why [the wording of the OWL 2 ordering rule matters](https://arxiv.org/abs/2612.07506). The proofs start from a typed, decoded ontology with the stated regularity conditions. They cover the [role checks](formal-results/ModalDL/Validation/Profile.lean), [modal algorithms](formal-results/s5-dl.md) and a [single finite search for all five tasks](formal-results/ModalDL/Validation/Classification.lean). The Java implementation, document parsers and HermiT remain outside the proof.
 
 ## OWLAPI integration
 
-For full classification, the native reasoner receives a list of class identifiers and returns the entailed superclass identifiers for each class. The Java [hierarchy index](protege/src/main/java/org/modalowl/Hierarchy.java) stores both directions of the relation using sorted arrays for sparse rows and bitmaps for dense rows. Ontology changes invalidate cached classifications and types when they reach the reasoner.
+Use [`ModalOWL`](protege/src/main/java/org/modalowl/ModalOWL.java) with the OWLAPI and HermiT versions from the selected Protégé installation. Select `ModalOWL.elReasonerFactory()` for Modal EL or `ModalOWL.dlReasonerFactory()` for Modal DL. The existing `ModalOWL.reasonerFactory()` entry point selects Modal DL.
 
-The [OWLAPI adapter](protege/src/main/java/org/modalowl/ModalReasoner.java) supports the following operations.
+```java
+OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+ModalOWL.install(manager);
+OWLOntology ontology = manager.loadOntologyFromOntologyDocument(new File("examples/crew.omn"));
+OWLReasoner reasoner = ModalOWL.dlReasonerFactory().createReasoner(ontology);
+try {
+    OWLClassExpression pilot = ModalOWL.parse(ontology, "Pilot");
+    OWLClassExpression couldPilot = ModalOWL.possible(pilot);
+    OWLAxiom law = manager.getOWLDataFactory().getOWLSubClassOfAxiom(
+        couldPilot, ModalOWL.necessary(couldPilot));
+    System.out.println(reasoner.isEntailed(law));  // true
+} finally {
+    reasoner.dispose();
+}
+```
 
-| Method | Result |
-| --- | --- |
-| `isEntailed` | Entailment of subclass axioms, class assertions, and positive and negative object and data property assertions, including mixed batches |
-| `getBottomClassNode`, `getUnsatisfiableClasses` | Classes necessarily equivalent to bottom |
-| `isSatisfiable` | Satisfiability at a world satisfying the ontology |
-| `getTypes`, `getInstances` | Entailed memberships, with direct results filtered using the class hierarchy |
-| `getSameIndividuals` | Entailed identities |
-
-The [plugin](protege/src/main/resources/plugin.xml) represents `possible` internally as an OWLAPI restriction with a reserved marker IRI. It hides the marker from the **Object properties** hierarchy and its Find results. OWLAPI handles parsing and profile checks. The [OWL compiler](protege/src/main/java/org/modalowl/Compiler.java) uses HermiT’s datatype library to decode literal values.
+Both [Modal EL](protege/src/main/java/org/modalowl/ElReasoner.java) and [Modal DL](protege/src/main/java/org/modalowl/ModalReasoner.java) support consistency, satisfiability, class hierarchies, instance and type queries, equality, subsumption and assertion checks. Modal DL also provides property hierarchies, difference and property values. It accepts all logical OWL 2 DL axiom types as entailment queries, including keys and datatype definitions. Data property value enumeration checks the literals in the ontology. An assertion query can test an additional literal. Buffered changes take effect on `flush()`. The editor hides the reserved OWLAPI property used to represent modal expressions internally.
 
 ## Verification
 
@@ -241,8 +226,8 @@ python3 protege/build.py --test
 python3 protege/build.py --test-ui  # requires a graphical session
 ```
 
-The [Lean development](formal-results/README.md) verifies the modal reduction under the assumption of a correct ordinary consistency procedure. The [native tests](tests/subsumption.rs) exercise subsumption, classification, and equality inferred from keys. The [point semantics tests](tests/pointed.rs) compare the native algorithm with the [verified query translation](formal-results/ModalEL/Pointed.lean).
+The [tests](protege/src/test/java/org/modalowl) check S5 laws, countermodels, qualified counts, rigid names, keys, datatypes, anonymous assertions, imports, edits, malformed input and round trips in all three formats. An [independent evaluator](protege/src/test/java/org/modalowl/ExhaustiveS5Test.java) enumerates all 15 nonempty sets of valuations of two Boolean observations. It checks 352 reasoner answers, including a two-person model in which each person's second observation records the first observation of their partner.
 
-The [plugin tests](protege/src/test/java/org/modalowl) cover document round trips, imports, hierarchy edits, and malformed or out-of-profile inputs. The bundle test loads the extensions in Protégé’s Felix framework and classifies an ontology with the packaged executable. The graphical test exercises the standard ontology and axiom editors in all three supported formats.
+The [EL tests](protege/src/test/java/org/modalowl/ElTest.java) distinguish S4 from S5 on the same input, check range inheritance and exercise edits outside the EL profile. The bundle tests discover both factories in Protégé's Felix framework, switch between them and classify with each one. The graphical test uses the standard axiom editors. See [formal verification](formal-results/README.md) for the Lean build, axiom audit and kernel replay.
 
-The Rust crate has no external dependencies. Its executable reads the [normalized line-oriented protocol](src/protocol.rs) from standard input. The repository launcher `./modalowl` accepts OWL documents.
+The [Rust binary](src/main.rs) without arguments reads the [native EL protocol](src/protocol.rs) used by the plugin. With document arguments, `cargo run -- --el classify examples/weather.ttl` and `cargo run -- --dl consistent examples/crew.omn` use the same launcher as `./modalowl` after the build.

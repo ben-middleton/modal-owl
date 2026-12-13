@@ -1,0 +1,20 @@
+@prefix : <https://example.org/crew#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://example.org/crew> a owl:Ontology .
+:worksWith a owl:ObjectProperty, owl:SymmetricProperty .
+:Pilot a owl:Class ; owl:disjointWith :Navigator .
+:Navigator a owl:Class .
+:Crew a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:unionOf ( :Pilot :Navigator ) ] .
+:Qualified a owl:Class ; owl:equivalentClass [ a owl:Class ; owl:necessityOf :Crew ] .
+:PilotPairMember a owl:Class ; owl:equivalentClass [
+    a owl:Class ; owl:intersectionOf ( :Pilot [
+        a owl:Restriction ; owl:onProperty :worksWith ;
+        owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass :Pilot
+    ] )
+] .
+
+:sky a owl:NamedIndividual, :Navigator, :Qualified, [ a owl:Class ; owl:possibilityOf :Pilot ] ;
+    :worksWith :lee ; owl:differentFrom :lee .
+:lee a owl:NamedIndividual, :Pilot .

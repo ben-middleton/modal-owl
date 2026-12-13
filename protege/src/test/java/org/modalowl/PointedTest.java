@@ -9,7 +9,7 @@ import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.reasoner.*;
 
 final class PointedTest {
-    static void run() throws Exception {
+    static void run(OWLReasonerFactory factory) throws Exception {
         for (String file : List.of("examples/actual.ttl","examples/actual.omn")) {
             OWLOntologyManager m = manager();
             OWLOntology o = m.loadOntologyFromOntologyDocument(new File(file));
@@ -20,7 +20,7 @@ final class PointedTest {
             OWLAxiom actual = df.getOWLClassAssertionAxiom(child,p);
             OWLAxiom necessary = df.getOWLSubClassOfAxiom(one,child);
             OWLAxiom possibleAdult = df.getOWLClassAssertionAxiom(possible(adult),p);
-            OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
+            OWLReasoner r = factory.createReasoner(o);
             try {
                 require(r.isEntailmentCheckingSupported(AxiomType.CLASS_ASSERTION),"instance checking advertised");
                 require(o.containsAxiom(actual) && r.isConsistent(),"actual Child at the point in " + file);
@@ -67,15 +67,15 @@ final class PointedTest {
                     "instance/subclass round trip " + format + "\n" + out + "\n" + copy.getLogicalAxioms());
             }
         }
-        satisfiability();
-        aliases();
-        propertyAssertions();
-        propertyDocuments();
-        ordinaryManchester();
-        importClosure();
+        satisfiability(factory);
+        aliases(factory);
+        propertyAssertions(factory);
+        propertyDocuments(factory);
+        ordinaryManchester(factory);
+        importClosure(factory);
     }
 
-    private static void propertyAssertions() throws Exception {
+    private static void propertyAssertions(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology();
         OWLNamedIndividual a = df.getOWLNamedIndividual(IRI.create(BASE+"a"));
@@ -89,7 +89,7 @@ final class PointedTest {
         Set<OWLAxiom> facts = Set.of(df.getOWLClassAssertionAxiom(objectType,a),df.getOWLClassAssertionAxiom(dataType,a));
         Set<OWLAxiom> laws = Set.of(df.getOWLSubClassOfAxiom(one,objectType),df.getOWLSubClassOfAxiom(one,dataType));
         m.addAxioms(o,facts);
-        OWLReasoner reasoner = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
+        OWLReasoner reasoner = factory.createNonBufferingReasoner(o);
         try {
             require(reasoner.isEntailed(facts),"actual has-value class expressions");
             for (OWLAxiom law : laws) require(!reasoner.isEntailed(law),"has-value promoted to necessary membership");
@@ -133,7 +133,7 @@ final class PointedTest {
         } finally { reasoner.dispose(); }
     }
 
-    private static void propertyDocuments() throws Exception {
+    private static void propertyDocuments(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/properties.omn"));
         Set<OWLAxiom> facts = new HashSet<>();
@@ -146,7 +146,7 @@ final class PointedTest {
             m.saveOntology(o,format,out);
             OWLOntology copy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(out.toString()));
             require(copy.getLogicalAxioms().equals(o.getLogicalAxioms()),"property round trip " + format);
-            OWLReasoner r = new ReasonerInfo.Factory().createReasoner(copy);
+            OWLReasoner r = factory.createReasoner(copy);
             try {
                 r.precomputeInferences(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
                 require(r.isConsistent() && r.isEntailed(facts),"actual property facts in " + format);
@@ -157,7 +157,7 @@ final class PointedTest {
         }
     }
 
-    private static void ordinaryManchester() throws Exception {
+    private static void ordinaryManchester(OWLReasonerFactory factory) throws Exception {
         // Even a document containing no possibility can mix necessary and
         // actual memberships, including assertions with compound targets.
         OWLOntologyManager m = manager();
@@ -174,7 +174,7 @@ final class PointedTest {
         m.saveOntology(o,format,out);
         OWLOntology copy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(out.toString()));
         require(copy.getLogicalAxioms().equals(o.getLogicalAxioms()),"non-modal Manchester assertions\n" + out);
-        OWLReasoner reasoner = new ReasonerInfo.Factory().createReasoner(copy);
+        OWLReasoner reasoner = factory.createReasoner(copy);
         try {
             require(reasoner.isEntailed(Set.of(actual,necessary,compound)),"non-modal entailments");
             require(!reasoner.isEntailed(df.getOWLSubClassOfAxiom(one,cls("Actual"))),"actual-only non-modal fact");
@@ -182,7 +182,7 @@ final class PointedTest {
         } finally { reasoner.dispose(); }
     }
 
-    private static void satisfiability() throws Exception {
+    private static void satisfiability(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology();
         OWLNamedIndividual a = df.getOWLNamedIndividual(IRI.create(BASE+"a"));
@@ -192,7 +192,7 @@ final class PointedTest {
             df.getOWLObjectIntersectionOf(one,p));
         m.addAxioms(o,Set.of(df.getOWLClassAssertionAxiom(p,a),df.getOWLSubClassOfAxiom(guard,one),
             df.getOWLDisjointClassesAxiom(one,q)));
-        OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
+        OWLReasoner r = factory.createNonBufferingReasoner(o);
         try {
             require(!r.isSatisfiable(q),"actual point is a singleton");
             require(!r.isEntailed(df.getOWLSubClassOfAxiom(q,df.getOWLNothing())),"successor may add another object");
@@ -209,7 +209,7 @@ final class PointedTest {
         } finally { r.dispose(); }
     }
 
-    private static void aliases() throws Exception {
+    private static void aliases(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology();
         OWLNamedIndividual a = df.getOWLNamedIndividual(IRI.create(BASE+"a")), b = df.getOWLNamedIndividual(IRI.create(BASE+"b"));
@@ -219,7 +219,7 @@ final class PointedTest {
         for (IndividualNodeSetPolicy policy : IndividualNodeSetPolicy.values()) {
             SimpleConfiguration config = new SimpleConfiguration(new NullReasonerProgressMonitor(),
                 FreshEntityPolicy.ALLOW,Long.MAX_VALUE,policy);
-            OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(o,config);
+            OWLReasoner r = factory.createNonBufferingReasoner(o,config);
             try {
                 require(r.getTypes(b,true).getFlattened().equals(Set.of(p,alias)),"equivalent direct types");
                 require(r.getTypes(b,false).containsEntity(parent),"inherited type");
@@ -234,14 +234,14 @@ final class PointedTest {
         }
     }
 
-    private static void importClosure() throws Exception {
+    private static void importClosure(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology imported = m.loadOntologyFromOntologyDocument(new File("examples/actual.ttl"));
         OWLOntology root = m.createOntology();
         m.applyChange(new AddImport(root,df.getOWLImportsDeclaration(IRI.create("https://example.org/actual"))));
         Expressions e = new Expressions(imported);
         OWLNamedIndividual p = e.getOWLIndividual("p");
-        OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(root);
+        OWLReasoner r = factory.createNonBufferingReasoner(root);
         try {
             require(r.isConsistent() && r.getInstances(e.getOWLClass("Child"),false).containsEntity(p),
                 "actual assertion in import");

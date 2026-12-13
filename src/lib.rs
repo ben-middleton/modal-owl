@@ -1,4 +1,6 @@
-//! A pointed S4 ontology. Class and property assertions hold at the evaluation world.
+//! The OWL 2 EL/S4 completion calculus used by Modal EL.
+//! Modal DL runs separately through the OWLAPI adapter in `protege/`.
+//! Class and property assertions hold at the evaluation world.
 //! Inclusions and the remaining laws hold throughout its accessible worlds.
 //! Concept numbers 0 and 1 denote top and bottom, respectively.
 mod local;

@@ -1,4 +1,4 @@
-//! Line-oriented normalized input shared by the OWL front end and native CLI.
+//! Line-oriented OWL 2 EL/S4 protocol used by the Modal EL adapter.
 //! Each def appends one expression, with backward references to earlier IDs.
 //! "actual A C" requires membership of nominal A in C at the evaluation world.
 //! "sub L R" is necessary, including when L is a nominal. A batch uses either

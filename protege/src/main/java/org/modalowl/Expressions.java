@@ -2,8 +2,9 @@ package org.modalowl;
 
 import java.util.*;
 import org.semanticweb.owlapi.expression.OWLEntityChecker;
+import org.semanticweb.owlapi.manchestersyntax.renderer.ParserException;
 import org.semanticweb.owlapi.model.*;
-import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxOWLObjectRendererImpl;
+import org.semanticweb.owlapi.vocab.OWL2Datatype;
 import org.semanticweb.owlapi.util.*;
 import org.semanticweb.owlapi.util.mansyntax.ManchesterOWLSyntaxParser;
 
@@ -17,10 +18,9 @@ final class Expressions implements OWLEntityChecker {
         ontology = o;
         OWLDataFactory df = o.getOWLOntologyManager().getOWLDataFactory();
         Set<OWLEntity> entities = new HashSet<>(Arrays.asList(df.getOWLThing(),df.getOWLNothing(),
-            df.getOWLTopObjectProperty(),df.getOWLBottomObjectProperty(),df.getOWLBottomDataProperty(),
+            df.getOWLTopObjectProperty(),df.getOWLBottomObjectProperty(),df.getOWLTopDataProperty(),df.getOWLBottomDataProperty(),
             df.getOWLObjectProperty(Compiler.MODAL_ROLE),df.getTopDatatype()));
-        for (String[] family : Datatypes.FAMILIES)
-            for (String type : family) entities.add(df.getOWLDatatype(IRI.create(type)));
+        for (OWL2Datatype type : OWL2Datatype.values()) entities.add(df.getOWLDatatype(type.getIRI()));
         Set<OWLOntology> closure = o.getImportsClosure();
         for (OWLOntology part : closure) entities.addAll(part.getSignature());
         DefaultPrefixManager pm = new DefaultPrefixManager();
@@ -28,6 +28,7 @@ final class Expressions implements OWLEntityChecker {
         if (f != null && f.isPrefixOWLOntologyFormat()) pm.copyPrefixesFrom(f.asPrefixOWLOntologyFormat());
         for (OWLEntity e : entities) {
             add(e.getIRI().toQuotedString(),e);
+            if (e.getIRI().equals(Compiler.MODAL_ROLE)) continue;
             add(shortNames.getShortForm(e),e);
             add(pm.getPrefixIRI(e.getIRI()),e);
             for (Map.Entry<String,String> p : pm.getPrefixName2PrefixMap().entrySet()) {
@@ -59,15 +60,20 @@ final class Expressions implements OWLEntityChecker {
             ontology.getOWLOntologyManager()::getOntologyLoaderConfiguration,ontology.getOWLOntologyManager().getOWLDataFactory());
         parser.setDefaultOntology(ontology);
         parser.setOWLEntityChecker(this);
-        parser.setStringToParse(Manchester.read(text));
-        return parser.parseClassExpression();
+        Manchester.Translation translation = Manchester.translate(text);
+        parser.setStringToParse(translation.text);
+        try { return parser.parseClassExpression(); }
+        catch (ParserException error) {
+            if (!translation.changed()) throw error;
+            int position = translation.sourceOffset(error.getStartPos());
+            throw new IllegalArgumentException("Invalid Manchester expression at position " + (position+1)
+                + " in '" + text + "'.",error);
+        }
     }
     String render(OWLClassExpression c) {
-        ManchesterOWLSyntaxOWLObjectRendererImpl renderer = new ManchesterOWLSyntaxOWLObjectRendererImpl();
-        renderer.setShortFormProvider(new ShortFormProvider() {
+        return Manchester.render(c,new ShortFormProvider() {
             public String getShortForm(OWLEntity e) { return e.getIRI().toQuotedString(); }
             public void dispose() {}
         });
-        return Manchester.write(renderer.render(c),Collections.singleton(Manchester.ROLE));
     }
 }

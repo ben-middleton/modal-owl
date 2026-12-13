@@ -2,6 +2,6 @@
 name = "modalowl"
 version = "0.1.0"
 edition = "2021"
-description = "Polynomial class subsumption for OWL 2 EL with S4 possibility"
+description = "Modal EL classifier and document CLI for Modal EL and Modal DL"
 
 [dependencies]

@@ -1,221 +1,189 @@
 package org.modalowl;
 
 import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.profiles.*;
+import org.semanticweb.owlapi.profiles.violations.UseOfReservedVocabularyForObjectPropertyIRI;
+import org.semanticweb.owlapi.util.OWLObjectDuplicator;
 
-/** Translates the import closure once per native batch. OWL structural equality
- * interns repeated expressions, including modal operands in chain ranges. */
+/** Compile a snapshot of the imports closure and the current query together.
+ * The editor encodes both operators using one private property, with some
+ * for diamond and only for box. No user property can constrain this role. */
 final class Compiler {
-    static final IRI MODAL_ROLE = IRI.create(Datatypes.OWL + "ModalOWLPossibilityMarker");
-    final StringBuilder program = new StringBuilder();
-    private final OWLDataFactory df = OWLManager.getOWLDataFactory();
-    private final Map<OWLClassExpression,Integer> concepts = new HashMap<>();
-    private final Map<OWLObjectPropertyExpression,Integer> objects = new HashMap<>();
-    private final Map<OWLDataPropertyExpression,Integer> data = new HashMap<>();
-    private int nextConcept = 2;
-    private Integer actualMarker;
-    private final Datatypes types = new Datatypes();
+    static final IRI MODAL_ROLE = IRI.create("http://www.w3.org/2002/07/owl#ModalOWLPossibilityMarker");
+    static final OWLDataFactory DF = OWLManager.getOWLDataFactory();
+    private static final OWLObjectProperty MARKER = DF.getOWLObjectProperty(MODAL_ROLE);
+    final Set<OWLAxiom> laws = new LinkedHashSet<>();
+    final Set<OWLAxiom> actual = new LinkedHashSet<>();
+    final Set<OWLNamedIndividual> names = new TreeSet<>();
+    final boolean independent;
+    final Map<OWLClassExpression,OWLClass> diamonds = new LinkedHashMap<>();
+    private final Map<OWLClassExpression,OWLClassExpression> terms = new HashMap<>();
+    private final String prefix = "urn:modalowl:" + UUID.randomUUID() + ":";
+
+    static boolean modal(OWLObjectPropertyExpression p) { return MARKER.equals(p); }
 
     Compiler(Collection<OWLAxiom> source, Collection<? extends OWLClassExpression> queries) {
-        concepts.put(df.getOWLThing(),0);
-        concepts.put(df.getOWLNothing(),1);
-        objects.put(df.getOWLTopObjectProperty(),0);
-        objects.put(df.getOWLBottomObjectProperty(),1);
-        data.put(df.getOWLTopDataProperty(),0);
-        data.put(df.getOWLBottomDataProperty(),1);
-        Set<OWLAxiom> axioms = new HashSet<>();
-        for (OWLAxiom a : source) axioms.add(a.getAxiomWithoutAnnotations());
-        for (OWLAxiom a : axioms)
-            if (a instanceof OWLDatatypeDefinitionAxiom) types.define((OWLDatatypeDefinitionAxiom) a);
-        validate(axioms,queries);
-        for (OWLAxiom a : axioms) {
-            for (OWLNamedIndividual i : a.getIndividualsInSignature()) expr(df.getOWLObjectOneOf(i));
-            axiom(a);
+        Set<OWLAxiom> axioms = new LinkedHashSet<>();
+        for (OWLAxiom a : source) if (a.isLogicalAxiom() || a instanceof OWLDeclarationAxiom)
+            axioms.add(a.getAxiomWithoutAnnotations());
+        Set<OWLEntity> signature = validate(axioms,queries);
+        for (OWLEntity e : signature) {
+            if (e instanceof OWLNamedIndividual) names.add(e.asOWLNamedIndividual());
+            if (!e.isBuiltIn() && !e.equals(MARKER)) laws.add(DF.getOWLDeclarationAxiom(e));
         }
-        for (OWLClassExpression c : queries) expr(c);
+        // Names occurring only in facts at the point are harmless. In the
+        // converse construction each world permutes the local interpretation
+        // within counterpart classes, keeping the actual names fixed.
+        independent = !signature.contains(DF.getOWLTopObjectProperty())
+            && queries.stream().allMatch(c -> c.getIndividualsInSignature().isEmpty())
+            && axioms.stream().noneMatch(Compiler::couplesWorlds);
+        Translation translation = new Translation(independent);
+        for (OWLClassExpression root : AnonymousAssertions.rollUp(axioms))
+            actual.add(DF.getOWLClassAssertionAxiom(translation.rewrite(root),DF.getOWLAnonymousIndividual()));
+        for (OWLAxiom a : axioms) if (a.isLogicalAxiom()) {
+            if (!a.getAnonymousIndividuals().isEmpty()) continue;
+            OWLAxiom local = translation.rewrite(a);
+            if (a instanceof OWLClassAssertionAxiom || a instanceof OWLPropertyAssertionAxiom)
+                actual.add(local);
+            else laws.add(local); // Includes rigid same/different and world-local keys.
+        }
+        for (OWLClassExpression q : queries) terms.put(q,translation.rewrite(q));
+        if (independent && signature.contains(MARKER)) {
+            OWLObjectProperty counterpart = DF.getOWLObjectProperty(IRI.create(prefix + "counterpart"));
+            laws.add(DF.getOWLReflexiveObjectPropertyAxiom(counterpart));
+            laws.add(DF.getOWLSymmetricObjectPropertyAxiom(counterpart));
+            laws.add(DF.getOWLTransitiveObjectPropertyAxiom(counterpart));
+        }
+        // Reflexivity. The converse needs a witness, possibly in another world.
+        diamonds.forEach((operand,label) -> laws.add(DF.getOWLSubClassOfAxiom(operand,label)));
     }
 
-    private void validate(Set<OWLAxiom> axioms, Collection<? extends OWLClassExpression> queries) {
+    private static boolean couplesWorlds(OWLAxiom a) {
+        if (!a.isLogicalAxiom()) return false;
+        if (a instanceof OWLHasKeyAxiom) return true;
+        if (!(a instanceof OWLIndividualAxiom)) return !a.getIndividualsInSignature().isEmpty();
+        // Including a nominal inside the scope of either operator observes
+        // the rigid name in a different world, even in an actual assertion.
+        for (OWLClassExpression c : a.getNestedClassExpressions()) {
+            if (c instanceof OWLQuantifiedObjectRestriction
+                    && modal(((OWLQuantifiedObjectRestriction)c).getProperty())
+                    && !c.getIndividualsInSignature().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    OWLClassExpression term(OWLClassExpression q) {
+        return Objects.requireNonNull(terms.get(q),"Uncompiled query expression");
+    }
+
+    boolean contains(OWLClassExpression q) { return terms.containsKey(q); }
+
+    static OWLClassExpression not(OWLClassExpression c) {
+        if (c.isOWLThing()) return DF.getOWLNothing();
+        if (c.isOWLNothing()) return DF.getOWLThing();
+        if (c instanceof OWLObjectComplementOf) return ((OWLObjectComplementOf)c).getOperand();
+        return DF.getOWLObjectComplementOf(c);
+    }
+
+    /** OWLAPI's visitor handles the full DL grammar, including modal fillers
+     * inside qualified cardinalities, ranges, disjoint unions and keys. */
+    private final class Translation extends OWLObjectDuplicator {
+        private final boolean direct;
+        private final Map<OWLClassExpression,OWLClass> symbols = new HashMap<>();
+        private int nextClass;
+        Translation(boolean direct) { super(DF); this.direct = direct; }
+
+        private OWLClass fresh() { return DF.getOWLClass(IRI.create(prefix + nextClass++)); }
+
+        <T extends OWLObject> T rewrite(T input) {
+            if (!input.getObjectPropertiesInSignature().contains(MARKER)) return input;
+            return duplicateObject(input);
+        }
+
+        @Override public void visit(OWLAnonymousIndividual a) { setLastObject(a); }
+
+        @Override public void visit(OWLObjectProperty p) {
+            if (modal(p)) throw new IllegalArgumentException("The internal modal property is reserved for possible and necessary.");
+            super.visit(p);
+        }
+
+        @Override public void visit(OWLObjectSomeValuesFrom c) {
+            if (modal(c.getProperty())) operator(c,false);
+            else super.visit(c);
+        }
+
+        @Override public void visit(OWLObjectAllValuesFrom c) {
+            if (modal(c.getProperty())) operator(c,true);
+            else super.visit(c);
+        }
+
+        private void operator(OWLQuantifiedObjectRestriction expression, boolean box) {
+            OWLClass known = symbols.get(expression);
+            if (known != null) { setLastObject(known); return; }
+            OWLClassExpression local = rewrite(expression.getFiller());
+            if (direct) {
+                OWLObjectProperty role = DF.getOWLObjectProperty(IRI.create(prefix + "counterpart"));
+                setLastObject(box ? DF.getOWLObjectAllValuesFrom(role,local) : DF.getOWLObjectSomeValuesFrom(role,local));
+                return;
+            }
+            // In S5 a modal formula already has the same truth value at
+            // every occurrence of this object. Rigid nominals do too.
+            OWLClassExpression positive = local instanceof OWLObjectComplementOf ? not(local) : local;
+            boolean invariant = positive.isOWLThing() || positive.isOWLNothing()
+                || positive instanceof OWLObjectOneOf || symbols.containsValue(positive);
+            OWLClassExpression meaning = local;
+            if (!invariant) {
+                OWLClass label = diamonds.computeIfAbsent(box ? not(local) : local,key -> fresh());
+                meaning = box ? not(label) : label;
+            }
+            // Keep distinct source terms structurally distinct. Otherwise
+            // OWLAPI's set-valued DisjointClasses({a}, box {a}, C) would
+            // drop the disjointness of the first two operands.
+            OWLClass symbol = !invariant && !box ? meaning.asOWLClass() : fresh();
+            if (!symbol.equals(meaning)) laws.add(DF.getOWLEquivalentClassesAxiom(symbol,meaning));
+            symbols.put(expression,symbol);
+            setLastObject(symbol);
+        }
+    }
+
+    private static Set<OWLEntity> validate(Set<OWLAxiom> axioms, Collection<? extends OWLClassExpression> queries) {
+        Set<OWLAxiom> validation = new HashSet<>(axioms);
+        for (OWLClassExpression c : queries) {
+            if (!c.getAnonymousIndividuals().isEmpty())
+                throw ProfileViolation.invalid(c,"Nominals and value restrictions require named individuals.");
+            if (c.isAnonymous()) validation.add(DF.getOWLSubClassOfAxiom(c,DF.getOWLThing()));
+            else validation.add(DF.getOWLDeclarationAxiom(c.asOWLClass()));
+        }
+        Set<OWLEntity> signature = new HashSet<>();
+        Set<OWLDatatype> definitions = new HashSet<>();
+        for (OWLAxiom a : validation) {
+            signature.addAll(a.getSignature());
+            if (a instanceof SWRLRule)
+                throw ProfileViolation.invalid(a,"SWRL rules are outside OWL 2 DL.");
+            if (a instanceof OWLDatatypeDefinitionAxiom && !definitions.add(((OWLDatatypeDefinitionAxiom)a).getDatatype()))
+                throw ProfileViolation.invalid(a,"This datatype has multiple definitions.");
+            // OWLAPI 4 misses some uses inside expressions.
+            if (a.isLogicalAxiom() && a.getDataPropertiesInSignature().contains(DF.getOWLTopDataProperty())
+                    && !(a instanceof OWLSubDataPropertyOfAxiom
+                        && ((OWLSubDataPropertyOfAxiom)a).getSuperProperty().isOWLTopDataProperty()
+                        && !((OWLSubDataPropertyOfAxiom)a).getSubProperty().isOWLTopDataProperty())) {
+                OWLObject subject = axioms.contains(a) ? a : ((OWLSubClassOfAxiom)a).getSubClass();
+                throw ProfileViolation.invalid(subject,"owl:topDataProperty is allowed only as a superproperty.");
+            }
+        }
+        // Entity kinds have already been resolved by the parser. Include
+        // implicit declarations so programmatic and fresh queries work too.
+        for (OWLEntity e : signature) if (!e.isBuiltIn()) validation.add(DF.getOWLDeclarationAxiom(e));
         try {
-            OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-            Set<OWLAxiom> validation = new HashSet<>(axioms);
-            for (OWLClassExpression c : queries) {
-                if (c.isAnonymous()) validation.add(df.getOWLSubClassOfAxiom(c,df.getOWLThing()));
-                else validation.add(df.getOWLDeclarationAxiom(c.asOWLClass()));
-            }
-            // The abstract syntax already resolves entity kinds, including
-            // fresh query classes. Validate EL grammar and global restrictions.
-            Set<OWLEntity> signature = new HashSet<>();
-            for (OWLAxiom axiom : validation) {
-                Set<OWLEntity> entities = axiom.getSignature();
-                signature.addAll(entities);
-                // OWLAPI 4 misses some uses in class expressions. Report the source
-                // axiom here before the native protocol loses the property names.
-                if (axiom.isLogicalAxiom() && entities.contains(df.getOWLTopDataProperty())
-                        && !(axiom instanceof OWLSubDataPropertyOfAxiom
-                            && ((OWLSubDataPropertyOfAxiom)axiom).getSuperProperty().isOWLTopDataProperty()
-                            && !((OWLSubDataPropertyOfAxiom)axiom).getSubProperty().isOWLTopDataProperty())) {
-                    OWLObject subject = axioms.contains(axiom) ? axiom : ((OWLSubClassOfAxiom)axiom).getSubClass();
-                    throw ProfileViolation.invalid(subject,"owl:topDataProperty is allowed only as a superproperty."
-                        + "\nSuggestion: Use a named data property in this position.");
-                }
-            }
-            for (OWLEntity e : signature)
-                if (!e.isBuiltIn()) validation.add(df.getOWLDeclarationAxiom(e));
-            OWLProfileReport report = new OWL2ELProfile().checkOntology(manager.createOntology(validation));
+            OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+            OWLProfileReport report = new OWL2DLProfile().checkOntology(m.createOntology(validation));
             for (OWLProfileViolation v : report.getViolations()) {
-                if (v instanceof org.semanticweb.owlapi.profiles.violations.UseOfReservedVocabularyForObjectPropertyIRI
-                        && df.getOWLObjectProperty(MODAL_ROLE).equals(v.getExpression())) continue;
-                // OWLAPI 4 checks even defined names against the primitive list.
-                // Each definition is compiled below, after checking its body and
-                // reporting any definition cycles at their original axioms.
-                if (v instanceof org.semanticweb.owlapi.profiles.violations.UseOfIllegalDataRange
-                        && types.isDefined(v.getExpression())) continue;
+                if (v instanceof UseOfReservedVocabularyForObjectPropertyIRI && MARKER.equals(v.getExpression())) continue;
                 throw ProfileViolation.describe(v,axioms);
             }
         } catch (OWLOntologyCreationException e) { throw new IllegalArgumentException(e); }
-    }
-
-    private void emit(String s) { program.append(s).append('\n'); }
-
-    private int object(OWLObjectPropertyExpression p) {
-        if (p.isAnonymous() || p.asOWLObjectProperty().getIRI().equals(MODAL_ROLE))
-            throw new IllegalArgumentException("Invalid object property in this position: " + p);
-        return objects.computeIfAbsent(p,k -> objects.size());
-    }
-    private int data(OWLDataPropertyExpression p) { return data.computeIfAbsent(p,k -> data.size()); }
-
-    private static <T> String ids(Collection<T> items, Function<T,Integer> fn) {
-        return items.stream().map(fn).map(Object::toString).collect(Collectors.joining(" "));
-    }
-
-    boolean contains(OWLClassExpression c) { return concepts.containsKey(c); }
-    int nominal(OWLIndividual a) { return expr(df.getOWLObjectOneOf(a)); }
-
-    int expr(OWLClassExpression c) {
-        Integer known = concepts.get(c);
-        if (known != null) return known;
-        String def;
-        if (c instanceof OWLClass) def = "atom";
-        else if (c instanceof OWLObjectOneOf && ((OWLObjectOneOf)c).getIndividuals().size() == 1)
-            def = "nom";
-        else if (c instanceof OWLObjectIntersectionOf)
-            def = "and " + ids(((OWLObjectIntersectionOf)c).getOperands(),this::expr);
-        else if (c instanceof OWLObjectSomeValuesFrom) {
-            OWLObjectSomeValuesFrom e = (OWLObjectSomeValuesFrom)c;
-            boolean possible = !e.getProperty().isAnonymous() && e.getProperty().asOWLObjectProperty().getIRI().equals(MODAL_ROLE);
-            def = (possible ? "possible " : "some " + object(e.getProperty()) + " ") + expr(e.getFiller());
-        } else if (c instanceof OWLObjectHasSelf) def = "self " + object(((OWLObjectHasSelf)c).getProperty());
-        else if (c instanceof OWLHasValueRestriction)
-            return expr(((OWLHasValueRestriction<?>)c).asSomeValuesFrom());
-        else if (c instanceof OWLDataSomeValuesFrom) {
-            OWLDataSomeValuesFrom e = (OWLDataSomeValuesFrom)c;
-            def = "data " + data(e.getProperty()) + " " + types.range(e.getFiller());
-        } else throw new IllegalArgumentException("Outside the Modal OWL class grammar: " + c);
-        int id = define(def);
-        concepts.put(c,id);
-        return id;
-    }
-
-    private int define(String definition) {
-        emit("def " + definition);
-        return nextConcept++;
-    }
-
-    static boolean negative(OWLPropertyAssertionAxiom<?,?> fact) {
-        return fact instanceof OWLNegativeObjectPropertyAssertionAxiom
-            || fact instanceof OWLNegativeDataPropertyAssertionAxiom;
-    }
-
-    static OWLClassExpression value(OWLDataFactory df, OWLPropertyAssertionAxiom<?,?> fact) {
-        if (fact.getProperty() instanceof OWLObjectPropertyExpression)
-            return df.getOWLObjectHasValue((OWLObjectPropertyExpression)fact.getProperty(),(OWLIndividual)fact.getObject());
-        return df.getOWLDataHasValue((OWLDataPropertyExpression)fact.getProperty(),(OWLLiteral)fact.getObject());
-    }
-
-    private void propertyAssertion(OWLPropertyAssertionAxiom<?,?> fact) {
-        int subject = nominal(fact.getSubject());
-        int restriction = expr(value(df,fact));
-        if (!negative(fact)) {
-            emit("actual " + subject + " " + restriction);
-            return;
-        }
-        // A private class can be empty everywhere else. Guard each denial
-        // with its own nominal so different subjects can share the marker.
-        if (actualMarker == null) actualMarker = define("atom");
-        emit("actual " + subject + " " + actualMarker);
-        int clash = define("and " + actualMarker + " " + subject + " " + restriction);
-        emit("sub " + clash + " 1");
-    }
-
-    private void sub(OWLClassExpression a, OWLClassExpression b) { emit("sub " + expr(a) + " " + expr(b)); }
-
-    private void forbid(OWLClassExpression a, OWLClassExpression b) {
-        sub(a.equals(b) ? a : df.getOWLObjectIntersectionOf(a,b),df.getOWLNothing());
-    }
-
-    private void axiom(OWLAxiom a) {
-        if (!a.isLogicalAxiom()) return;
-        // Handle actual facts before OWLSubClassOfAxiomShortCut makes them necessary.
-        if (a instanceof OWLClassAssertionAxiom) {
-            OWLClassAssertionAxiom e = (OWLClassAssertionAxiom)a;
-            emit("actual " + nominal(e.getIndividual()) + " " + expr(e.getClassExpression()));
-        } else if (a instanceof OWLSubClassOfAxiom) {
-            OWLSubClassOfAxiom e = (OWLSubClassOfAxiom)a;
-            sub(e.getSubClass(),e.getSuperClass());
-        } else if (a instanceof OWLPropertyAssertionAxiom) {
-            propertyAssertion((OWLPropertyAssertionAxiom<?,?>)a);
-        } else if (a instanceof OWLDifferentIndividualsAxiom || a instanceof OWLSameIndividualAxiom) {
-            List<OWLIndividual> names = ((OWLNaryIndividualAxiom)a).getIndividualsAsList();
-            for (int i = 1; i < names.size(); i++) {
-                OWLClassExpression x = df.getOWLObjectOneOf(names.get(i));
-                if (a instanceof OWLSameIndividualAxiom) sub(x,df.getOWLObjectOneOf(names.get(0)));
-                else for (int j = 0; j < i; j++) forbid(x,df.getOWLObjectOneOf(names.get(j)));
-            }
-        } else if (a instanceof OWLEquivalentClassesAxiom || a instanceof OWLDisjointClassesAxiom) {
-            List<OWLClassExpression> cs = ((OWLNaryClassAxiom)a).getClassExpressionsAsList();
-            for (int i = 1; i < cs.size(); i++) {
-                if (a instanceof OWLEquivalentClassesAxiom) {
-                    sub(cs.get(i),cs.get(0));
-                    sub(cs.get(0),cs.get(i));
-                } else for (int j = 0; j < i; j++) forbid(cs.get(i),cs.get(j));
-            }
-        } else if (a instanceof OWLObjectPropertyRangeAxiom) {
-            OWLObjectPropertyRangeAxiom e = (OWLObjectPropertyRangeAxiom)a;
-            emit("range " + object(e.getProperty()) + " " + expr(e.getRange()));
-        } else if (a instanceof OWLDataPropertyRangeAxiom) {
-            OWLDataPropertyRangeAxiom e = (OWLDataPropertyRangeAxiom)a;
-            emit("drange " + data(e.getProperty()) + " " + types.range(e.getRange()));
-        } else if (a instanceof OWLSubPropertyChainOfAxiom) {
-            OWLSubPropertyChainOfAxiom e = (OWLSubPropertyChainOfAxiom)a;
-            emit("chain " + object(e.getSuperProperty()) + " " + ids(e.getPropertyChain(),this::object));
-        } else if (a instanceof OWLSubObjectPropertyOfAxiom) {
-            OWLSubObjectPropertyOfAxiom e = (OWLSubObjectPropertyOfAxiom)a;
-            emit("chain " + object(e.getSuperProperty()) + " " + object(e.getSubProperty()));
-        } else if (a instanceof OWLReflexiveObjectPropertyAxiom) {
-            emit("chain " + object(((OWLReflexiveObjectPropertyAxiom)a).getProperty()));
-        } else if (a instanceof OWLTransitiveObjectPropertyAxiom) {
-            int r = object(((OWLTransitiveObjectPropertyAxiom)a).getProperty());
-            emit("chain " + r + " " + r + " " + r);
-        } else if (a instanceof OWLEquivalentObjectPropertiesAxiom)
-            ((OWLEquivalentObjectPropertiesAxiom)a).asSubObjectPropertyOfAxioms().forEach(this::axiom);
-        else if (a instanceof OWLEquivalentDataPropertiesAxiom)
-            ((OWLEquivalentDataPropertiesAxiom)a).asSubDataPropertyOfAxioms().forEach(this::axiom);
-        else if (a instanceof OWLSubDataPropertyOfAxiom) {
-            OWLSubDataPropertyOfAxiom e = (OWLSubDataPropertyOfAxiom)a;
-            emit("dsub " + data(e.getSubProperty()) + " " + data(e.getSuperProperty()));
-        } else if (a instanceof OWLFunctionalDataPropertyAxiom)
-            emit("functional " + data(((OWLFunctionalDataPropertyAxiom)a).getProperty()));
-        else if (a instanceof OWLHasKeyAxiom) {
-            OWLHasKeyAxiom k = (OWLHasKeyAxiom)a;
-            emit("key " + expr(k.getClassExpression()) + " " + ids(k.getObjectPropertyExpressions(),this::object)
-                 + " / " + ids(k.getDataPropertyExpressions(),this::data));
-        } else if (a instanceof OWLDatatypeDefinitionAxiom) types.range(((OWLDatatypeDefinitionAxiom)a).getDatatype());
-        else if (a instanceof OWLSubClassOfAxiomShortCut) axiom(((OWLSubClassOfAxiomShortCut)a).asOWLSubClassOfAxiom());
-        else throw new IllegalArgumentException("Unsupported axiom: " + a);
+        return signature;
     }
 }

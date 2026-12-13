@@ -20,6 +20,11 @@ import org.protege.editor.core.editorkit.EditorKitManager;
 import org.protege.editor.core.ui.workspace.WorkspaceViewsTab;
 import org.protege.editor.owl.*;
 import org.protege.editor.owl.model.*;
+import org.protege.editor.owl.model.event.EventType;
+import org.protege.editor.owl.model.event.OWLModelManagerListener;
+import org.protege.editor.owl.model.inference.OWLReasonerManager;
+import org.protege.editor.owl.model.inference.ProtegeOWLReasonerInfo;
+import org.protege.editor.owl.model.inference.ReasonerStatus;
 import org.protege.editor.owl.model.classexpression.OWLExpressionParserException;
 import org.protege.editor.owl.model.io.OntologyLoader;
 import org.protege.editor.owl.ui.clsdescriptioneditor.*;
@@ -37,6 +42,7 @@ import org.semanticweb.owlapi.io.IRIDocumentSource;
 import org.semanticweb.owlapi.io.StringDocumentSource;
 import org.semanticweb.owlapi.io.StringDocumentTarget;
 import org.semanticweb.owlapi.model.*;
+import org.semanticweb.owlapi.reasoner.InferenceType;
 import org.semanticweb.owlapi.reasoner.OWLReasoner;
 
 public final class EditorUITest {
@@ -47,16 +53,18 @@ public final class EditorUITest {
     /** Also runs without a window server, against the actual Desktop service fields. */
     public static void headless() throws Exception {
         OWLModelManagerImpl model = new OWLModelManagerImpl();
+        checkReasonerMenu(model,true);
         OWLExpressionCheckerFactory original = model.getOWLExpressionCheckerFactory();
         var originalFinder = model.getOWLEntityFinder();
         KeywordColourMap colors = new KeywordColourMap();
         try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
             require(model.getOWLExpressionCheckerFactory() instanceof ModalCheckerFactory,"stock checker installation");
-            require(colors.get("and").equals(colors.get("possible")),"possible uses the connective color");
+            for (String keyword : Manchester.MODAL)
+                require(colors.get("and").equals(colors.get(keyword)),keyword + " uses the connective color");
         }
         require(model.getOWLExpressionCheckerFactory() == original,"stock checker restoration");
         require(model.getOWLEntityFinder() == originalFinder,"stock entity finder restoration");
-        require(!colors.containsKey("possible"),"keyword color restoration");
+        require(Collections.disjoint(colors.keySet(),Manchester.MODAL),"keyword color restoration");
         colors.put("possible",colors.get("some"));
         try (EditorSyntax syntax = new EditorSyntax(model,colors)) {
             require(colors.get("some").equals(colors.get("possible")),"preserve an existing keyword color");
@@ -66,6 +74,8 @@ public final class EditorUITest {
         try (DesktopParsers first = DesktopParsers.install()) {
             try (DesktopParsers second = DesktopParsers.install()) {
                 checkOpenManager("examples/weather.ttl");
+                checkOpenManager("examples/crew.ttl");
+                checkOpenManager("examples/crew.omn");
             }
             checkOpenManager("examples/weather.omn");
             checkActualMembership();
@@ -75,6 +85,79 @@ public final class EditorUITest {
             require(!(reader.getOntologyFormat(plain) instanceof ModalFormats.Format),"ordinary Turtle parser");
         }
         checkUnregistered();
+    }
+
+    // Discover the factories through the same extension registry as the
+    // Reasoner menu. Both entries must work from the single installed JAR.
+    private static void checkReasonerMenu(OWLModelManager model, boolean startInBackground) throws Exception {
+        OWLReasonerManager choices = model.getOWLReasonerManager();
+        Map<String,String> ids = new HashMap<>();
+        for (ProtegeOWLReasonerInfo info : choices.getInstalledReasonerFactories())
+            if (info instanceof ReasonerInfo)
+                require(ids.put(info.getReasonerName(),info.getReasonerId()) == null,"duplicate name");
+        require(ids.keySet().equals(Set.of("Modal EL","Modal DL")) && new HashSet<>(ids.values()).size() == 2,
+            "missing or duplicate ModalOWL entry " + ids);
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        ModalOWL.install(m);
+        OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/actual.omn"));
+        if (startInBackground) {
+            OWLOntology active = model.getOWLOntologyManager().createOntology(o.getAxioms());
+            SwingUtilities.invokeAndWait(() -> model.setActiveOntology(active));
+        }
+        Expressions language = new Expressions(o);
+        OWLClass child = language.getOWLClass("Child");
+        OWLClassExpression back = language.parse("possible (Adult and possible Child)");
+        String previous = choices.getCurrentReasonerFactoryId();
+        try {
+            for (String name : List.of("Modal EL","Modal DL","Modal EL")) {
+                choices.setCurrentReasonerFactoryId(ids.get(name));
+                ProtegeOWLReasonerInfo info = choices.getCurrentReasonerFactory();
+                require(name.equals(info.getReasonerName()) && name.equals(info.getReasonerFactory().getReasonerName()),
+                    "wrong selection " + name);
+                OWLReasoner reasoner = startInBackground ? startReasoner(model) : info.getReasonerFactory().createReasoner(o);
+                try {
+                    require(reasoner.getReasonerName().equals(name),"engine name " + name);
+                    require(reasoner.getInstances(child,false).containsEntity(language.getOWLIndividual("p")),
+                        "actual instance after switching to " + name);
+                    require(reasoner.getSubClasses(back,false).containsEntity(child) == name.equals("Modal DL"),
+                        "packaged S4/S5 distinction for " + name);
+                    if (startInBackground) {
+                        OWLAxiom law = model.getOWLDataFactory().getOWLSubClassOfAxiom(child,language.parse("possible Adult"));
+                        OWLOntology active = model.getActiveOntology();
+                        require(reasoner.isEntailed(law),"expected law before editing");
+                        SwingUtilities.invokeAndWait(() -> model.applyChange(new RemoveAxiom(active,law)));
+                        try {
+                            require(choices.getReasonerStatus() == ReasonerStatus.OUT_OF_SYNC,"buffered edit");
+                            require(!startReasoner(model).isEntailed(law),"stale law after synchronization: " + name);
+                        } finally { SwingUtilities.invokeAndWait(() -> model.applyChange(new AddAxiom(active,law))); }
+                    }
+                } finally {
+                    if (startInBackground) choices.killCurrentReasoner();
+                    else reasoner.dispose();
+                }
+            }
+        } finally { choices.setCurrentReasonerFactoryId(previous); }
+        System.err.println("Switched between registered Modal EL and Modal DL reasoners successfully.");
+    }
+
+    // The desktop posts the completion event on the Swing thread, so this
+    // check runs in the headless test where the test driver is off the EDT.
+    private static OWLReasoner startReasoner(OWLModelManager model) throws Exception {
+        OWLReasonerManager choices = model.getOWLReasonerManager();
+        CountDownLatch done = new CountDownLatch(1);
+        OWLModelManagerListener listener = e -> {
+            if (e.isType(EventType.ONTOLOGY_CLASSIFIED)) done.countDown();
+        };
+        model.addListener(listener);
+        try {
+            Set<InferenceType> types = EnumSet.of(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
+            SwingUtilities.invokeAndWait(() -> require(choices.classifyAsynchronously(types),"start classification"));
+            require(done.await(20,TimeUnit.SECONDS),"background classification timed out");
+            OWLReasoner result = choices.getCurrentReasoner();
+            require(choices.getReasonerStatus() == ReasonerStatus.INITIALIZED && result.getRootOntology().equals(model.getActiveOntology())
+                && types.stream().allMatch(result::isPrecomputed),"incomplete classification in Protégé");
+            return result;
+        } finally { model.removeListener(listener); }
     }
 
     private static void checkActualMembership() throws Exception {
@@ -144,6 +227,7 @@ public final class EditorUITest {
             OWLEditorKit kit = new OWLEditorKit(new OWLEditorKitFactory());
             EditorKitManager kits = ProtegeManager.getInstance().getEditorKitManager();
             try {
+                checkReasonerMenu(kit.getOWLModelManager(),false);
                 exerciseEditors(kit);
                 exerciseObjectProperties(kit);
                 exerciseOpen(kit);
@@ -223,6 +307,9 @@ public final class EditorUITest {
             require(opened.containsAxiom(model.getOWLDataFactory().getOWLSubClassOfAxiom(forecastedStorm,possibleStorm)),
                 "modal subclass from " + file);
             require(model.getRendering(possibleStorm).equals("possible Storm"),"render after Open");
+            OWLClassExpression necessary = names.parse("necessary possible Storm");
+            require(model.getRendering(necessary).equals("necessary (possible Storm)"),"box render after Open");
+            model.applyChange(new AddAxiom(opened,model.getOWLDataFactory().getOWLSubClassOfAxiom(forecastedStorm,necessary)));
             if (file.equals(turtle)) {
                 OWLReasoner reasoner = new ReasonerInfo.Factory().createReasoner(opened);
                 try {
@@ -236,6 +323,7 @@ public final class EditorUITest {
             model.save(opened);
             String saved = Files.readString(file);
             require(saved.contains(file.equals(manchester) ? "possible" : "possibilityOf")
+                && saved.contains(file.equals(manchester) ? "necessary" : "necessityOf")
                 && !saved.contains("ModalOWLPossibilityMarker"),"Save in original format " + file);
             Set<OWLLogicalAxiom> axioms = opened.getLogicalAxioms();
             model.reload(opened);
@@ -272,7 +360,8 @@ public final class EditorUITest {
         OWLObjectProperty marker = df.getOWLObjectProperty(Compiler.MODAL_ROLE);
         model.applyChanges(List.of(new AddAxiom(o,df.getOWLDeclarationAxiom(a)),new AddAxiom(o,df.getOWLDeclarationAxiom(c))));
         OWLClassExpression possibleC = df.getOWLObjectSomeValuesFrom(marker,c);
-        require(!o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE),"first use of possible");
+        OWLClassExpression necessaryC = df.getOWLObjectAllValuesFrom(marker,c);
+        require(!o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE),"first use of a modal operator");
 
         OWLClassDescriptionFrame frame = new OWLClassDescriptionFrame(kit);
         frame.setRootObject(a);
@@ -284,15 +373,17 @@ public final class EditorUITest {
             require(tabs.getTitleAt(tabs.getSelectedIndex()).equals("Class expression editor"),"native input tab");
             require(tabs.indexOfTab("Class hierarchy") >= 0 && tabs.indexOfTab("Modal Manchester") < 0,
                 "built-in class editor tabs");
+            setModalText(field,"necessary C");
+            require(field.isWellFormed() && necessaryC.equals(editor.getEditedObject()),"first use of necessary");
             setModalText(field,"possible C");
             require(field.isWellFormed() && possibleC.equals(editor.getEditedObject()),"SubClass Of input");
             editor.getHandler().handleEditingFinished(editor.getEditedObjects());
             require(o.containsAxiom(df.getOWLSubClassOfAxiom(a,possibleC)),"SubClass Of commit");
             OWLEquivalentClassesAxiomFrameSection eq = section(frame,OWLEquivalentClassesAxiomFrameSection.class);
             OWLObjectEditor<OWLClassExpression> definition = eq.getEditor();
-            setModalText(findField(definition.getEditorComponent()),"possible (C and possible A)");
+            setModalText(findField(definition.getEditorComponent()),"possible (C and necessary possible A)");
             OWLClassExpression rhs = df.getOWLObjectSomeValuesFrom(marker,
-                df.getOWLObjectIntersectionOf(c,df.getOWLObjectSomeValuesFrom(marker,a)));
+                df.getOWLObjectIntersectionOf(c,df.getOWLObjectAllValuesFrom(marker,df.getOWLObjectSomeValuesFrom(marker,a))));
             require(rhs.equals(definition.getEditedObject()),"nested definition");
             definition.getHandler().handleEditingFinished(definition.getEditedObjects());
             require(o.containsAxiom(df.getOWLEquivalentClassesAxiom(a,rhs)),"Equivalent To commit");
@@ -300,6 +391,9 @@ public final class EditorUITest {
             field.setText("");
             afterHighlighting(field,() -> editor.setEditedObject(possibleC));
             require(field.getText().equals("possible C"),"reopen existing axiom: " + field.getText());
+            checkModalStyle(field);
+            afterHighlighting(field,() -> editor.setEditedObject(necessaryC));
+            require(field.getText().equals("necessary C"),"reopen box: " + field.getText());
             checkModalStyle(field);
             StyledDocument names = afterHighlighting(field,() -> field.setText("'possible' and impossible"));
             require(!StyleConstants.isBold(names.getCharacterElement(1).getAttributes())
@@ -313,6 +407,13 @@ public final class EditorUITest {
             }
             field.setText("possible");
             require(!field.isWellFormed(),"missing operand accepted");
+            field.setText("necessary Missing");
+            try { field.createObject(); throw new AssertionError("invalid box accepted"); }
+            catch (OWLExpressionParserException e) {
+                require(e.getStartIndex() == 10 && e.getEndIndex() == 17,"box error offsets");
+            }
+            field.setText("necessary");
+            require(!field.isWellFormed(),"missing box operand accepted");
         } finally { frame.dispose(); }
 
         OWLNamedIndividual p = df.getOWLNamedIndividual(IRI.create("urn:test:ui#p"));
@@ -345,7 +446,7 @@ public final class EditorUITest {
             require(o.containsAxiom(necessary),"necessary instance commit");
         } finally { general.dispose(); }
         OWLExpressionCheckerFactory checkers = model.getOWLExpressionCheckerFactory();
-        require(checkers.getOWLClassExpressionSetChecker().createObject("A, possible C").equals(Set.of(a,possibleC)),"class expression list");
+        require(checkers.getOWLClassExpressionSetChecker().createObject("A, possible C, necessary C").equals(Set.of(a,possibleC,necessaryC)),"class expression list");
         require(checkers.getOWLClassExpressionChecker().createObject("A").equals(a),"ordinary syntax");
         require(model.getOWLObjectRenderer().render(possibleC).equals("possible C"),"uncached frame rendering");
         OWLClass later = df.getOWLClass(IRI.create("urn:test:ui#Later"));
@@ -367,9 +468,12 @@ public final class EditorUITest {
                 "singleton subclass remains necessary");
         }
         finally { reasoner.dispose(); }
-        reader.addAxiom(reopened,df.getOWLSubClassOfAxiom(a,df.getOWLObjectComplementOf(c)));
+        OWLObjectProperty part = df.getOWLObjectProperty(IRI.create("urn:test:ui#part"));
+        reader.addAxiom(reopened,df.getOWLTransitiveObjectPropertyAxiom(part));
+        reader.addAxiom(reopened,df.getOWLSubClassOfAxiom(a,df.getOWLObjectAllValuesFrom(marker,
+            df.getOWLObjectMinCardinality(2,part,c))));
         OWLReasoner invalid = new ReasonerInfo.Factory().createReasoner(reopened);
-        try { invalid.isConsistent(); throw new AssertionError("Negation accepted"); }
+        try { invalid.isConsistent(); throw new AssertionError("Non-simple count accepted"); }
         catch (ProfileViolation e) { checkProfileDialog(kit,e); }
         finally { invalid.dispose(); }
         System.err.println("Stock SubClass Of, Equivalent To, Types and general class axiom editors passed.");
@@ -404,16 +508,15 @@ public final class EditorUITest {
         String text = field.getText();
         Color connective = field.getOWLEditorKit().getOWLWorkspace().getKeyWordColorMap().get("and");
         int and = text.indexOf(" and ");
-        String keyword = "possible";
-        for (int start = text.indexOf(keyword); start >= 0; start = text.indexOf(keyword,start+keyword.length())) {
+        for (String keyword : Manchester.MODAL) for (int start = text.indexOf(keyword); start >= 0; start = text.indexOf(keyword,start+keyword.length())) {
             Element token = doc.getCharacterElement(start);
             require(token.getStartOffset() == start && token.getEndOffset() == start+keyword.length(),
                 "highlight must cover exactly the keyword in " + text);
             AttributeSet style = token.getAttributes();
             require(StyleConstants.isBold(style) && connective.equals(StyleConstants.getForeground(style)),
-                "possible highlighting at " + start + " in " + text);
+                keyword + " highlighting at " + start + " in " + text);
             if (and >= 0) require(style.isEqual(doc.getCharacterElement(and+1).getAttributes()),
-                "'possible' should match the style of 'and'");
+                keyword + " should match the style of 'and'");
         }
     }
 
@@ -432,8 +535,8 @@ public final class EditorUITest {
             }
         });
         new UIReasonerExceptionHandler(kit.getOWLWorkspace()).handle(error);
-        require(messages.size() == 1 && messages.get(0).contains("Axiom: A SubClassOf not C")
-            && messages.get(0).contains("Suggestion: Use DisjointClasses(A C)."),"profile dialog " + messages);
+        require(messages.size() == 1 && messages.get(0).contains("Axiom: A SubClassOf necessary")
+            && messages.get(0).contains("requires a simple object property"),"profile dialog " + messages);
     }
 
     private static <S> S section(OWLFrame<?> frame, Class<S> type) {

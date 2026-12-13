@@ -1,12 +1,25 @@
-# Lean verification of modal OWL 2 EL
+# Lean verification of ModalOWL
 
-This project verifies the reduction in section 4 of [*Subsumption for OWL 2 EL with S4 Possibility and the Role of Property Ranges*](paper/adding-a-possibility-operator-to-el.pdf#page=9). The starting point is a single OWL axiom list. Class assertions and positive and negative object and data property assertions hold at the evaluation world. Subclass axioms and keys hold throughout its accessible worlds. Given a correct ordinary consistency procedure, [`ModalEL.pointed_profile_ordinary`](ModalEL.lean) proves that the answer has the specified meaning at every point satisfying the ontology. It bounds the number and size of the ordinary queries by polynomials. The semantics allows nested possibility, singleton nominals, varying nonempty object domains and different names for the same object.
+The two Protégé reasoners have separate companion papers and Lean developments.
 
-**Where polynomial time applies.** The paper proves P-completeness when the chain-range check accounts for equivalent object properties. First treat each equivalence as mutual subproperty inclusions. Then check that every range inherited by the head of a property chain is also inherited by its last role. Section 4.7 proves the cost of the ordinary consistency step on these inputs. The modal reduction and its query bounds hold independently of that condition.
+| Reasoner | Paper | Source | Main Lean module |
+| --- | --- | --- | --- |
+| Modal EL | [Subsumption for OWL 2 EL with S4 Possibility and the Role of Property Ranges](papers/modal-el/adding-a-possibility-operator-to-el.pdf) | [LaTeX](papers/modal-el/adding-a-possibility-operator-to-el.tex) | [ModalEL](ModalEL.lean) |
+| Modal DL | [Modal DL with S5 Possibility and Necessity](papers/modal-dl/modal-dl-s5.pdf) | [LaTeX](papers/modal-dl/modal-dl-s5.tex) | [ModalDL](ModalDL.lean) |
 
-**Why the distinction matters.** The literal test in [OWL 2 EL §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions) follows explicit subproperty axioms. A range on an equivalent property can escape that test. Proposition 1 shows how this admits an EXPTIME-hard fragment even without possibility. [`RangeExample.lean`](ModalEL/RangeExample.lean) verifies the local encoding of a universal restriction and its different outcomes under the two checks. The hardness argument uses the [Horn-ALC reduction in §6.2](https://iccl.inf.tu-dresden.de/w/images/c/cb/TOCL-2011-0035.pdf#page=32).
+## OWL 2 DL with S5 necessity and possibility
 
-**Actual and necessary instances.** The [query translation and examples](pointed-membership.md) cover consistency, satisfiability at the point, checking both kinds of membership and computing the necessary class hierarchy. A necessary assertion uses the singleton inclusion `{a} SubClassOf C`. Use a has-value restriction for `C` to require an edge throughout the accessible worlds.
+Start with the [proof map](proof-map.md) for the correspondence between sections of the [DL paper](papers/modal-dl/modal-dl-s5.pdf) and Lean declarations. [The S5 reduction](s5-dl.md) gives a shorter account of the semantics, the two translations and the searches used by the reasoner.
+
+- [`Results.objects`](ModalDL/Results.lean) proves the combined complexity bounds for consistency, actual satisfiability, instance entailment, subsumption and the full named class preorder. With regular role hierarchies the two existence problems are N2ExpTime-complete and the two entailment problems are co-N2ExpTime-complete. The hierarchy is complete for polynomial time with parallel N2ExpTime queries.
+- [`Results.chainless` and `Results.polynomial_objects`](ModalDL/Results.lean) give the single-exponential bounds for hierarchies without proper chains and for families with a polynomial automata construction that include the hard fragment.
+- [`Results.combined` and `Results.polynomial_roles`](ModalDL/Results.lean) give the results with unary data under the capacity hypothesis in §7.1. [`Results.numeric`](ModalDL/Results.lean) discharges the hypothesis for a concrete infinite directory. [`Results.capacity_iff` and `Results.chainless_iff`](ModalDL/Data/Criterion.lean) show that the hypothesis is also necessary for the single-exponential bound.
+- [`Stack.Binary.complete`](ModalDL/Stack/Binary.lean) verifies hardness for machines reading arbitrary bit strings and measures the decision and reduction times in bits.
+- [`Solver.verified_objects` and `Solver.verified`](ModalDL/Validation/Classification.lean) cover all five tasks with a common search. [`Validation.check_iff`](ModalDL/Validation/Profile.lean) proves that the [role checker](ModalDL/Examples/Roles.lean) accepts exactly the decoded documents and queries satisfying the paper's conditions. An invalid hierarchy is distinguishable from a negative answer and from an empty classification.
+- [`Solver.objects` and `Solver.decide`](ModalDL/Solver.lean) prove that a single finite search suffices to answer all four questions by any of three methods. These are the simultaneous translation, deletion of unsupported vectors, and on-demand search with prefix pruning. [`OWL.Size.oracle`](ModalDL/OWL/Oracle.lean) separately bounds the deletion method's ordinary queries.
+- [`Solver.dispatch_correct`](ModalDL/Dispatch.lean) verifies a reference procedure that checks whether the direct counterpart translation applies and otherwise uses one of the general searches. [Worked examples](ModalDL/Examples/Decisions.lean) cover both paths.
+
+The proofs start with a decoded, typed imports closure. They include syntax normalization, preservation of regularity and simplicity, ordinary decision bounds, machine reductions and the consistent-premise variants. The external specifications, parsing, validation of raw documents and code of the reasoners remain outside the proofs. The [EL result](#original-owl-2-el-and-s4-result) below has its own assumptions.
 
 ## Reproduce the verification
 
@@ -18,7 +31,37 @@ lake env lean --trust=0 Audit.lean
 lake env lean --run Replay.lean
 ```
 
-[Audit.lean](Audit.lean) checks the selected results' transitive axiom dependencies against an allowlist. The main theorem uses `propext`, `Classical.choice`, and `Quot.sound`. [Replay.lean](Replay.lean) separately submits the safe, total declarations of each project module to Lean's kernel against that module's imports. The S4 laws `C ⊑ ◇C`, `◇◇C = ◇C` and the rigid-nominal identity `◇{a} = {a}` are [proved without axioms](ModalEL/Logic.lean).
+[Audit.lean](Audit.lean) reports transitive axiom dependencies for the listed results. [Replay.lean](Replay.lean) starts with `Init` and `Std` and resubmits every safe, total project declaration to Lean's kernel in dependency order. It also checks the transitive dependencies of the replayed declarations. Both checks allow only `propext`, `Classical.choice` and `Quot.sound`.
+
+The [worked example](../examples/successors.omn) and [comparison between S4 and S5](../examples/actual.omn) run with the [document CLI](../README.md#try-it).
+
+## Building the papers
+
+The [Modal EL](papers/modal-el/) and [Modal DL](papers/modal-dl/) directories each contain the LaTeX source and the published PDF. With TeX Live and `latexmk` installed, run either command from `formal-results/`. The `-cd` option puts the output beside the source.
+
+```sh
+latexmk -cd -pdf -halt-on-error papers/modal-el/adding-a-possibility-operator-to-el.tex
+latexmk -cd -pdf -halt-on-error papers/modal-dl/modal-dl-s5.tex
+```
+
+To remove the intermediate files while keeping both PDFs, run the following commands from the same directory.
+
+```sh
+latexmk -cd -c papers/modal-el/adding-a-possibility-operator-to-el.tex
+latexmk -cd -c papers/modal-dl/modal-dl-s5.tex
+```
+
+## Original OWL 2 EL and S4 result
+
+This project verifies the reduction in section 4 of [*Subsumption for OWL 2 EL with S4 Possibility and the Role of Property Ranges*](papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=9). The starting point is a single OWL axiom list. Class assertions and positive and negative object and data property assertions hold at the evaluation world. Subclass axioms and keys hold throughout its accessible worlds. Given a correct ordinary consistency procedure, [`ModalEL.pointed_profile_ordinary`](ModalEL.lean) proves that the answer has the specified meaning at every point satisfying the ontology. It bounds the number and size of the ordinary queries by polynomials. The semantics allows nested possibility, singleton nominals, varying nonempty object domains and different names for the same object.
+
+**Where polynomial time applies.** The paper proves P-completeness when the chain-range check accounts for equivalent object properties. First treat each equivalence as mutual subproperty inclusions. Then check that every range inherited by the head of a property chain is also inherited by its last role. Section 4.7 proves the cost of the ordinary consistency step on these inputs. The modal reduction and its query bounds hold independently of that condition.
+
+**Why the distinction matters.** The literal test in [OWL 2 EL §2.2.6](https://www.w3.org/TR/owl2-profiles/#Global_Restrictions) follows explicit subproperty axioms. A range on an equivalent property can escape that test. Proposition 1 shows how this admits an EXPTIME-hard fragment even without possibility. [`RangeExample.lean`](ModalEL/RangeExample.lean) verifies the local encoding of a universal restriction and its different outcomes under the two checks. The hardness argument uses the [Horn-ALC reduction in §6.2](https://iccl.inf.tu-dresden.de/w/images/c/cb/TOCL-2011-0035.pdf#page=32).
+
+**Actual and necessary instances.** The [query translation and examples](pointed-membership.md) cover consistency, satisfiability at the point, checking both kinds of membership and computing the necessary class hierarchy. A necessary assertion uses the singleton inclusion `{a} SubClassOf C`. Use a has-value restriction for `C` to require an edge throughout the accessible worlds.
+
+The S4 laws `C ⊑ ◇C`, `◇◇C = ◇C` and the rigid-nominal identity `◇{a} = {a}` are [proved without axioms](ModalEL/Logic.lean).
 
 ## What the theorem assumes
 

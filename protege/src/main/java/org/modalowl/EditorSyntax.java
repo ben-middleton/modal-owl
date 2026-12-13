@@ -28,7 +28,7 @@ final class EditorSyntax implements AutoCloseable {
     private final PropertyFilter asserted, inferred;
     private final Map<String,Color> keywordColors;
     private final Color connectiveColor;
-    private final boolean addedPossible;
+    private final Set<String> addedKeywords = new LinkedHashSet<>();
 
     EditorSyntax(OWLModelManager model, Map<String,Color> keywordColors) throws ReflectiveOperationException {
         this.model = model;
@@ -48,7 +48,8 @@ final class EditorSyntax implements AutoCloseable {
         asserted = new PropertyFilter(hierarchy.getOWLObjectPropertyHierarchyProvider());
         inferred = new PropertyFilter(hierarchy.getInferredOWLObjectPropertyHierarchyProvider());
         // ExpressionEditor builds its bold keyword styles from the workspace palette.
-        addedPossible = connectiveColor != null && keywordColors.putIfAbsent("possible",connectiveColor) == null;
+        if (connectiveColor != null) for (String keyword : Manchester.MODAL)
+            if (keywordColors.putIfAbsent(keyword,connectiveColor) == null) addedKeywords.add(keyword);
         try {
             checkerField.set(model,checkers);
             rendererField.set(model,renderer);
@@ -118,8 +119,7 @@ final class EditorSyntax implements AutoCloseable {
                 !object.getObjectPropertiesInSignature().contains(marker)) return originalRenderer.render(object);
         ShortFormProvider names = new ShortFormProvider() {
             public String getShortForm(OWLEntity entity) {
-                String name = model.getRendering(entity);
-                return name.equals("possible") ? "'possible'" : name;
+                return Manchester.quoted(model.getRendering(entity));
             }
             public void dispose() {}
         };
@@ -129,7 +129,7 @@ final class EditorSyntax implements AutoCloseable {
     public void close() throws IllegalAccessException {
         asserted.close();
         inferred.close();
-        if (addedPossible) keywordColors.remove("possible",connectiveColor);
+        for (String keyword : addedKeywords) keywordColors.remove(keyword,connectiveColor);
         if (checkerField.get(model) == checkers) checkerField.set(model,originalCheckers);
         if (rendererField.get(model) == renderer) rendererField.set(model,originalRenderer);
         if (finderField.get(model) == finder) finderField.set(model,originalFinder);

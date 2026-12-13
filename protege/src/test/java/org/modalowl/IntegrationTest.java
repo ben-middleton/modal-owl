@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import org.semanticweb.owlapi.formats.*;
 import java.util.*;
+import org.semanticweb.owlapi.vocab.Namespaces;
 import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.io.*;
 import org.semanticweb.owlapi.model.*;
@@ -16,12 +17,15 @@ public final class IntegrationTest {
     static final String BASE = "https://example.org/weather#";
     static OWLOntologyManager manager() {
         OWLOntologyManager m = OWLManager.createOWLOntologyManager();
-        ModalFormats.install(m);
+        ModalOWL.install(m);
         return m;
     }
     static OWLClass cls(String name) { return df.getOWLClass(IRI.create(BASE + name)); }
     static OWLClassExpression possible(OWLClassExpression c) {
-        return df.getOWLObjectSomeValuesFrom(df.getOWLObjectProperty(Compiler.MODAL_ROLE),c);
+        return ModalOWL.possible(c);
+    }
+    static OWLClassExpression necessary(OWLClassExpression c) {
+        return ModalOWL.necessary(c);
     }
     static void require(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
 
@@ -32,7 +36,7 @@ public final class IntegrationTest {
             require(m.getOntologyFormat(o) instanceof ModalFormats.Format,"Modal parser selected for " + file);
             Expressions exp = new Expressions(o);
             require(exp.parse("possible possible Storm").equals(possible(possible(cls("Storm")))),"nested unary syntax");
-            OWLClassExpression e = exp.parse("possible (WeatherEvent and possible Storm)");
+            OWLClassExpression e = exp.parse("necessary (WeatherEvent and possible Storm)");
             require(exp.parse(exp.render(e)).equals(e),"editor round trip");
             require(exp.parse("possible Storm and WeatherEvent").equals(df.getOWLObjectIntersectionOf(possible(cls("Storm")),cls("WeatherEvent"))),"unary precedence");
             m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Outlook"),e));
@@ -44,6 +48,7 @@ public final class IntegrationTest {
                 m.saveOntology(o,format,out);
                 String text = out.toString();
                 require(text.contains(manchester ? "possible" : "possibilityOf"),"missing operator: "+text);
+                require(text.contains(manchester ? "necessary" : "necessityOf"),"missing box: "+text);
                 require(!text.contains("ModalOWLPossibilityMarker"),"private property leaked: "+text);
                 OWLOntology again = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(text));
                 require(again.getLogicalAxioms().equals(o.getLogicalAxioms()),"logical round trip: "+format+"\n"+text+"\n"+again.getLogicalAxioms());
@@ -52,10 +57,10 @@ public final class IntegrationTest {
         }
     }
 
-    static void hierarchyAndChanges() throws Exception {
+    static void hierarchyAndChanges(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/weather.ttl"));
-        OWLReasoner r = new ReasonerInfo.Factory().createReasoner(o);
+        OWLReasoner r = factory.createReasoner(o);
         OWLClass forecastedStorm = cls("ForecastedStorm"), weatherEvent = cls("WeatherEvent");
         OWLClass possibleWeatherEvent = cls("PossibleWeatherEvent");
         OWLAxiom now = df.getOWLSubClassOfAxiom(forecastedStorm,weatherEvent);
@@ -82,7 +87,7 @@ public final class IntegrationTest {
         } finally { r.dispose(); }
     }
 
-    static void indexedHierarchy() throws Exception {
+    static void indexedHierarchy(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology();
         OWLClass a = cls("A"), b = cls("B"), c = cls("C"), d = cls("D"), alias = cls("Alias");
@@ -91,7 +96,7 @@ public final class IntegrationTest {
             df.getOWLEquivalentClassesAxiom(b,alias,cls("Alias2"))));
         // Mix sparse leaf rows with a dense row for a common superclass.
         for (int i = 0; i < 160; i++) m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Leaf"+i),a));
-        OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
+        OWLReasoner r = factory.createNonBufferingReasoner(o);
         try {
             Set<OWLClass> middle = Set.of(b,c,alias,cls("Alias2"));
             require(r.getSuperClasses(a,true).getFlattened().equals(middle),"direct parents of diamond");
@@ -112,15 +117,15 @@ public final class IntegrationTest {
         } finally { r.dispose(); }
     }
 
-    static void dataKey() throws Exception {
+    static void dataKey(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology();
         OWLNamedIndividual a = df.getOWLNamedIndividual(IRI.create(BASE+"a")), b = df.getOWLNamedIndividual(IRI.create(BASE+"b"));
         OWLClass c = cls("C"), d = cls("D");
         OWLDataProperty value = df.getOWLDataProperty(IRI.create(BASE+"value"));
         OWLObjectProperty r = df.getOWLObjectProperty(IRI.create(BASE+"role"));
-        OWLDatatype integer = df.getOWLDatatype(IRI.create(Datatypes.XSD+"integer"));
-        OWLDatatype decimal = df.getOWLDatatype(IRI.create(Datatypes.XSD+"decimal"));
+        OWLDatatype integer = df.getOWLDatatype(IRI.create(Namespaces.XSD.toString()+"integer"));
+        OWLDatatype decimal = df.getOWLDatatype(IRI.create(Namespaces.XSD.toString()+"decimal"));
         OWLDatatype seven = df.getOWLDatatype(IRI.create(BASE+"Seven"));
         m.addAxioms(o,new HashSet<>(Arrays.asList(
             df.getOWLDatatypeDefinitionAxiom(seven,df.getOWLDataOneOf(df.getOWLLiteral("7",integer))),
@@ -131,7 +136,7 @@ public final class IntegrationTest {
             df.getOWLSubClassOfAxiom(c,d),df.getOWLSubClassOfAxiom(c,
                 df.getOWLObjectSomeValuesFrom(r,df.getOWLObjectIntersectionOf(df.getOWLObjectOneOf(b),d))),
             df.getOWLDifferentIndividualsAxiom(a,b))));
-        OWLReasoner reasoner = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
+        OWLReasoner reasoner = factory.createNonBufferingReasoner(o);
         try {
             require(reasoner.isConsistent(),"actual key values need not hold at the C witness");
             m.addAxioms(o,Set.of(
@@ -143,7 +148,7 @@ public final class IntegrationTest {
         } finally { reasoner.dispose(); }
     }
 
-    static void importsAndRejection() throws Exception {
+    static void importsAndNegation() throws Exception {
         OWLOntologyManager m = manager();
         IRI imported = IRI.create("https://example.org/weather");
         m.getIRIMappers().add(new SimpleIRIMapper(imported,IRI.create(new File("examples/weather.ttl"))));
@@ -154,14 +159,9 @@ public final class IntegrationTest {
         try {
             require(r.getSuperClasses(cls("Prediction"),false).containsEntity(cls("PossibleWeatherEvent")),"modal import closure");
             m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("ForecastedStorm"),df.getOWLObjectComplementOf(cls("Storm"))));
-            try { r.isConsistent(); throw new AssertionError("complement accepted"); }
-            catch (ProfileViolation expected) {
-                String message = expected.getMessage();
-                require(message.contains("Axiom: ForecastedStorm SubClassOf not Storm")
-                    && message.contains("Reason: Class negation")
-                    && message.contains("Suggestion: Use DisjointClasses(ForecastedStorm Storm).")
-                    && !message.contains("http"),message);
-            }
+            require(r.isConsistent() && r.isSatisfiable(cls("ForecastedStorm")),"negation under DL");
+            require(!r.isSatisfiable(df.getOWLObjectIntersectionOf(cls("ForecastedStorm"),necessary(cls("Storm")))),
+                "imported forecast excludes necessary storms");
         } finally { r.dispose(); }
     }
     static void profileRestrictions() throws Exception {
@@ -175,17 +175,17 @@ public final class IntegrationTest {
         m.addAxiom(o,df.getOWLObjectPropertyRangeAxiom(t,body));
         OWLReasoner reasoner = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
         try {
-            try { reasoner.isConsistent(); throw new AssertionError("Missing chain-end range accepted"); }
-            catch (ProfileViolation expected) {
-                String message = expected.getMessage();
-                require(message.contains("r o s") && message.contains("last property s")
-                    && message.contains("s Range possible WeatherEvent")
-                    && !message.contains("ModalOWLPossibilityMarker"),message);
-            }
+            require(reasoner.isConsistent(),"OWL 2 DL permits a chain without a matching last range");
+            OWLClassExpression incoming = df.getOWLObjectSomeValuesFrom(s.getInverseProperty(),
+                df.getOWLObjectSomeValuesFrom(r.getInverseProperty(),df.getOWLThing()));
+            require(reasoner.isEntailed(df.getOWLSubClassOfAxiom(incoming,body)),"range on chain endpoints");
+            require(!reasoner.isEntailed(df.getOWLSubClassOfAxiom(
+                df.getOWLObjectSomeValuesFrom(s.getInverseProperty(),df.getOWLThing()),body)),
+                "no spurious range on the last property");
             m.addAxiom(o,df.getOWLObjectPropertyRangeAxiom(s,body));
             require(reasoner.isConsistent(),"structurally matching modal range");
         } finally { reasoner.dispose(); }
-        String bad = "@prefix owl: <"+Datatypes.OWL+"> . [] owl:possibilityOf <urn:A>, <urn:B> .";
+        String bad = "@prefix owl: <"+Namespaces.OWL.toString()+"> . [] owl:possibilityOf <urn:A>, <urn:B> .";
         try { m.loadOntologyFromOntologyDocument(new StringDocumentSource(bad)); throw new AssertionError("Two operands accepted"); }
         catch (OWLRuntimeException expected) { require(expected.getMessage().contains("operand"),expected.toString()); }
     }
@@ -198,10 +198,12 @@ public final class IntegrationTest {
 
     static void profileMessages() {
         OWLClass storm = cls("Storm"), other = df.getOWLClass(IRI.create("https://elsewhere.org/#Storm"));
-        String message = rejected(df.getOWLSubClassOfAxiom(storm,df.getOWLObjectComplementOf(other)));
+        OWLObjectProperty r = df.getOWLObjectProperty(IRI.create(BASE+"r"));
+        String message = rejected(df.getOWLTransitiveObjectPropertyAxiom(r),
+            df.getOWLSubClassOfAxiom(storm,necessary(df.getOWLObjectExactCardinality(1,r,other))));
         require(message.contains(storm.getIRI().toQuotedString()) && message.contains(other.getIRI().toQuotedString()),message);
-        message = rejected(df.getOWLSubClassOfAxiom(storm,possible(df.getOWLObjectComplementOf(cls("ForecastedStorm")))));
-        require(message.contains("possible (not ForecastedStorm)") && !message.contains("DisjointClasses"),message);
+        require(message.contains("necessary") && message.contains("simple object property")
+            && !message.contains("ModalOWLPossibilityMarker"),message);
         OWLDatatype x = df.getOWLDatatype(IRI.create(BASE+"X")), y = df.getOWLDatatype(IRI.create(BASE+"Y"));
         require(rejected(df.getOWLDatatypeDefinitionAxiom(x,y),df.getOWLDatatypeDefinitionAxiom(y,x))
             .contains("acyclic"),"datatype cycle");
@@ -211,6 +213,22 @@ public final class IntegrationTest {
         message = rejected(df.getOWLSubClassOfAxiom(storm,df.getOWLDataSomeValuesFrom(top,df.getIntegerOWLDatatype())));
         require(message.contains("owl:topDataProperty") && message.contains("only as a superproperty"),message);
         new Compiler(List.of(df.getOWLSubDataPropertyOfAxiom(df.getOWLDataProperty(IRI.create(BASE+"d")),top)),List.of());
+    }
+
+    // Alternating unit and chain dependencies (Hoehndorf, section 8.4).
+    // A check that looks only for cycles of chain comparisons misses this.
+    static void regularity() {
+        OWLObjectProperty a = df.getOWLObjectProperty(IRI.create(BASE+"word"));
+        OWLObjectProperty b = df.getOWLObjectProperty(IRI.create(BASE+"other"));
+        OWLObjectProperty c = df.getOWLObjectProperty(IRI.create(BASE+"link"));
+        OWLObjectProperty d = df.getOWLObjectProperty(IRI.create(BASE+"end"));
+        OWLObjectProperty p = df.getOWLObjectProperty(IRI.create(BASE+"inside"));
+        OWLObjectProperty q = df.getOWLObjectProperty(IRI.create(BASE+"outside"));
+        String error = rejected(df.getOWLSubObjectPropertyOfAxiom(p,a),df.getOWLSubObjectPropertyOfAxiom(q,b),
+            df.getOWLSubPropertyChainOfAxiom(List.of(c,b,c),p),df.getOWLSubPropertyChainOfAxiom(List.of(a,d),q));
+        require(error.contains("invalid cycle"),error);
+        new Compiler(List.of(df.getOWLSubPropertyChainOfAxiom(List.of(c,a),a),
+            df.getOWLSubPropertyChainOfAxiom(List.of(a,d),a)),List.of());
     }
 
     static String cliRejection(String... args) throws Exception {
@@ -227,33 +245,46 @@ public final class IntegrationTest {
     static void cliProfileMessages() throws Exception {
         Path file = Files.createTempFile("modalowl-profile",".ttl");
         try {
-            Files.writeString(file,Files.readString(Path.of("examples/weather.ttl"))
-                + "\n:Storm rdfs:subClassOf [ a owl:Class ; owl:complementOf :ForecastedStorm ] .\n");
+            String base = Files.readString(Path.of("examples/weather.ttl"))
+                + "\n:part a owl:ObjectProperty, owl:TransitiveProperty .\n";
+            Files.writeString(file,base + ":Storm rdfs:subClassOf [ owl:necessityOf [ a owl:Restriction ;"
+                + " owl:onProperty :part ; owl:minCardinality 2 ] ] .\n");
             String message = cliRejection("classify",file.toString());
-            require(message.startsWith("Error: Ontology outside the Modal OWL profile.")
-                && message.contains("Axiom: Storm SubClassOf not ForecastedStorm")
-                && message.contains("Suggestion: Use DisjointClasses(Storm ForecastedStorm)."),message);
-            message = cliRejection("subclass","examples/weather.ttl","Storm","possible (not ForecastedStorm)");
-            require(message.startsWith("Error: Query outside the Modal OWL profile.")
-                && message.contains("Expression: possible (not ForecastedStorm)") && !message.contains("SubClassOf"),message);
+            require(message.startsWith("Error: Ontology outside the Modal DL profile.")
+                && message.contains("Axiom: Storm SubClassOf necessary")
+                && message.contains("requires a simple object property"),message);
+            Files.writeString(file,base);
+            message = cliRejection("subclass",file.toString(),"Storm","necessary (part min 2)");
+            require(message.startsWith("Error: Query outside the Modal DL profile.")
+                && message.contains("Expression: necessary") && !message.contains("SubClassOf"),message);
             Files.writeString(file,Files.readString(Path.of("examples/weather.ttl"))
                 .replace("owl:possibilityOf :Storm","owl:possibilityOf :Storm, :WeatherEvent"));
             message = cliRejection("classify",file.toString());
             require(message.contains("owl:possibilityOf requires exactly one operand. Found 2.")
-                && !message.contains("outside the Modal OWL profile"),message);
+                && !message.contains("outside the Modal DL profile"),message);
+            message = cliRejection("satisfiable","examples/weather.omn","necessary Missing");
+            require(message.contains("position 11") && message.contains("necessary Missing"),message);
         } finally { Files.deleteIfExists(file); }
     }
 
     public static void main(String[] args) throws Exception {
-        PointedTest.run();
+        S5Test.run();
+        ExhaustiveS5Test.run();
+        PropertyTest.run();
+        AnonymousTest.run();
+        ElTest.run();
+        for (OWLReasonerFactory factory : List.of(ModalOWL.elReasonerFactory(),ModalOWL.dlReasonerFactory())) {
+            PointedTest.run(factory);
+            hierarchyAndChanges(factory);
+            indexedHierarchy(factory);
+            dataKey(factory);
+        }
         roundTrips();
-        hierarchyAndChanges();
-        indexedHierarchy();
-        dataKey();
-        importsAndRejection();
+        importsAndNegation();
         profileRestrictions();
+        regularity();
         profileMessages();
         cliProfileMessages();
-        System.out.println("Point semantics, modal syntax, round trips, OWLAPI hierarchy, edits, keys, imports and rejection passed.");
+        System.out.println("EL/S4 and DL/S5 reasoning, modal syntax, round trips, OWLAPI queries, edits, imports and profile checks passed.");
     }
 }

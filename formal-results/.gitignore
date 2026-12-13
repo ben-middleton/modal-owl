@@ -1,14 +1,8 @@
-# Lean build products
+# Lake builds and Lean output written alongside source files
 /.lake/
+*.olean
+*.ilean
 
-# LaTeX intermediates (keep the paper's source and PDF)
-*.aux
-*.log
-*.out
-*.toc
-*.bbl
-*.blg
-*.fls
-*.fdb_latexmk
-*.synctex.gz
-*.synctex.gz(busy)
+# Accidental PDF copies from compiling without latexmk -cd
+/*.pdf
+/papers/*.pdf

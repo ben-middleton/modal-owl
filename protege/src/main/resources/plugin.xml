@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <?eclipse version="3.0"?>
 <plugin>
+  <extension id="elReasoner" point="org.protege.editor.owl.inference_reasonerfactory">
+    <name value="Modal EL"/>
+    <class value="org.modalowl.ElReasonerInfo"/>
+  </extension>
   <extension id="reasoner" point="org.protege.editor.owl.inference_reasonerfactory">
-    <name value="Modal OWL"/>
+    <name value="Modal DL"/>
     <class value="org.modalowl.ReasonerInfo"/>
   </extension>
   <extension id="formats" point="org.protege.editor.core.application.EditorKitHook">

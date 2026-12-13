@@ -5,10 +5,11 @@ import java.util.*;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.semanticweb.owlapi.model.*;
+import org.semanticweb.owlapi.reasoner.ReasonerProgressMonitor;
 import org.semanticweb.owlapi.reasoner.ReasonerInternalException;
 import org.semanticweb.owlapi.reasoner.impl.*;
 
-/** The native classifier emits positive inclusions only. Keep both directions
+/** Keep both directions of either class preorder
  * indexed for the frequent parent and child lookups in the Protégé tree. */
 final class Hierarchy {
     private static final class Row {
@@ -56,20 +57,25 @@ final class Hierarchy {
     private final int[] representative;
     private final List<Set<OWLClass>> members = new ArrayList<>();
 
-    Hierarchy(List<OWLClassExpression> terms, List<OWLClass> names, int[] ids, BufferedReader input) throws IOException {
+    private Hierarchy(List<OWLClassExpression> terms, List<OWLClass> names) {
         this.names = names;
         int n = terms.size();
         above = new Row[n];
         below = new Row[n];
         representative = new int[n];
-        int[] positions = new int[Arrays.stream(ids).max().orElseThrow() + 1];
-        Arrays.fill(positions,-1);
         for (int i = 0; i < n; i++) {
             index.put(terms.get(i),i);
-            positions[ids[i]] = i;
             above[i] = new Row();
             below[i] = new Row();
         }
+    }
+
+    Hierarchy(List<OWLClassExpression> terms, List<OWLClass> names, int[] ids, BufferedReader input) throws IOException {
+        this(terms,names);
+        int n = terms.size();
+        int[] positions = new int[Arrays.stream(ids).max().orElseThrow() + 1];
+        Arrays.fill(positions,-1);
+        for (int i = 0; i < n; i++) positions[ids[i]] = i;
         for (int i = 0; i < n; i++) {
             String row = input.readLine();
             if (row == null) throw new ReasonerInternalException("Missing native hierarchy row");
@@ -91,6 +97,33 @@ final class Hierarchy {
             above[i].finish();
             if (!above[i].contains(i)) throw new ReasonerInternalException("Missing reflexive inclusion");
         }
+        finish();
+    }
+
+    Hierarchy(List<OWLClassExpression> terms, List<OWLClass> names, S5 engine, ReasonerProgressMonitor monitor) {
+        this(terms,names);
+        int n = terms.size();
+        for (int i = 0; i < n; i++) {
+            OWLClassExpression sub = terms.get(i);
+            if (engine.localHierarchy() && i < names.size()) {
+                // In the direct counterpart translation one ordinary DL
+                // classification answers every pair of named classes.
+                for (OWLClass sup : engine.superclasses(names.get(i))) {
+                    Integer j = index.get(sup);
+                    if (j != null && j < names.size()) add(i,j);
+                }
+                if (n > names.size() && engine.subclass(sub,terms.get(n-1))) add(i,n-1);
+            } else {
+                for (int j = 0; j < n; j++) if (engine.subclass(sub,terms.get(j))) add(i,j);
+            }
+            above[i].finish();
+            monitor.reasonerTaskProgressChanged(i+1,n);
+        }
+        finish();
+    }
+
+    private void finish() {
+        int n = above.length;
         // In a preorder, comparable terms with equally many superclasses are
         // equivalent. Named classes precede the optional anonymous query.
         for (int i = 0; i < n; i++) {

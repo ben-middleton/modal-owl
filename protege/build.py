@@ -45,11 +45,6 @@ def dependencies(home):
     return jars, embedded
 
 
-def java_platform():
-    os_name = {'Darwin': 'macos', 'Linux': 'linux', 'Windows': 'windows'}[platform.system()]
-    return os_name
-
-
 def manifest(headers):
     # JAR manifest continuation lines are limited to 72 bytes.
     lines = ['Manifest-Version: 1.0']
@@ -62,7 +57,12 @@ def manifest(headers):
 
 def build():
     jars, embedded = dependencies(installation())
-    subprocess.run(['cargo', 'build', '--release', '--locked'], cwd=ROOT, check=True)
+    # Modal EL uses the native saturation engine. Modal DL runs in Java.
+    systems = {'Darwin': 'macos', 'Linux': 'linux', 'Windows': 'windows'}
+    system = systems[platform.system()]
+    binary = 'modalowl.exe' if system == 'windows' else 'modalowl'
+    subprocess.run(['cargo', 'build', '--release', '--locked', '--target-dir', str(ROOT / 'target')],
+                   cwd=ROOT, check=True)
     cp = os.pathsep.join(map(str, jars))
     classes = BUILD / 'classes'
     if classes.exists():
@@ -73,12 +73,12 @@ def build():
                     *map(str, sorted(src.glob('java/**/*.java')))], check=True)
     headers = {
         'Bundle-ManifestVersion': '2', 'Bundle-SymbolicName': 'org.modalowl;singleton:=true',
-        'Bundle-Version': '0.5.0', 'Bundle-Category': 'protege', 'Bundle-Name': 'Modal OWL 2 EL',
+        'Bundle-Version': '1.1.0', 'Bundle-Category': 'protege', 'Bundle-Name': 'Modal EL and Modal DL',
+        'Export-Package': 'org.modalowl;version="1.1.0"',
         'Require-Bundle': 'org.protege.editor.owl,org.protege.editor.core.application,org.semanticweb.owl.owlapi,org.semanticweb.hermit,com.google.guava',
         'Import-Package': 'org.slf4j,javax.xml.parsers,javax.xml.datatype,javax.xml.namespace,org.xml.sax,org.xml.sax.helpers,org.xml.sax.ext,org.w3c.dom,javax.xml.validation,javax.xml.transform,javax.xml.transform.dom,javax.xml.transform.stream',
         'Bundle-ClassPath': ','.join(['.'] + ['lib/' + j.name for j in embedded])
     }
-    binary = 'modalowl.exe' if os.name == 'nt' else 'modalowl'
     with ZipFile(JAR, 'w', ZIP_DEFLATED) as z:
         z.writestr('META-INF/MANIFEST.MF', manifest(headers))
         for base in (classes, src / 'resources'):
@@ -87,7 +87,7 @@ def build():
                     z.write(file, file.relative_to(base))
         for dep in embedded:
             z.write(dep, 'lib/' + dep.name)
-        z.write(ROOT / 'target/release' / binary, 'native/' + java_platform() + '/' + binary)
+        z.write(ROOT / 'target/release' / binary, 'native/' + system + '/' + binary)
     (BUILD / 'classpath').write_text(os.pathsep.join([str(JAR), cp]))
     print(JAR)
 
@@ -126,4 +126,4 @@ if __name__ == '__main__':
                 cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE, timeout=90)
             if smoke.stdout.strip().splitlines()[-1] != 'true':
                 raise SystemExit('Incorrect answer from the packaged OSGi bundle')
-            print('Packaged OSGi extensions and native classification passed.')
+            print('Packaged Modal EL and Modal DL extensions passed.')

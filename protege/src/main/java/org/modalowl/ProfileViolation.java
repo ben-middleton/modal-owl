@@ -1,6 +1,7 @@
 package org.modalowl;
 
 import java.util.*;
+import org.semanticweb.owlapi.vocab.Namespaces;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.profiles.OWLProfileViolation;
 import org.semanticweb.owlapi.profiles.violations.*;
@@ -8,24 +9,37 @@ import org.semanticweb.owlapi.util.SimpleShortFormProvider;
 
 /** A user-facing validation failure shared by the CLI and Protégé's reasoner dialog. */
 final class ProfileViolation extends IllegalArgumentException {
-    private ProfileViolation(Renderer renderer, OWLObject subject, String explanation) {
+    private ProfileViolation(String name, Renderer renderer, OWLObject subject, String explanation) {
         super((subject instanceof OWLClassExpression
-                ? "Query outside the Modal OWL profile.\n\nExpression: "
-                : "Ontology outside the Modal OWL profile.\n\nAxiom: ")
+                ? "Query outside the " + name + " profile.\n\nExpression: "
+                : "Ontology outside the " + name + " profile.\n\nAxiom: ")
             + renderer.show(subject) + "\nReason: " + explanation);
     }
 
     static ProfileViolation invalid(OWLObject subject, String reason) {
-        return new ProfileViolation(new Renderer(subject.getSignature()),subject,reason);
+        return new ProfileViolation(ReasonerInfo.NAME,new Renderer(subject.getSignature()),subject,reason);
+    }
+
+    static ProfileViolation elInvalid(OWLObject subject, String reason) {
+        return new ProfileViolation(ElReasonerInfo.NAME,new Renderer(subject.getSignature()),subject,reason);
     }
 
     static ProfileViolation describe(OWLProfileViolation violation, Set<OWLAxiom> source) {
+        return describe(violation,source,false);
+    }
+
+    static ProfileViolation describeEL(OWLProfileViolation violation, Set<OWLAxiom> source) {
+        return describe(violation,source,true);
+    }
+
+    private static ProfileViolation describe(OWLProfileViolation violation, Set<OWLAxiom> source, boolean el) {
         OWLAxiom axiom = violation.getAxiom();
         // The compiler checks query terms by temporarily putting them below owl:Thing.
         boolean query = axiom instanceof OWLSubClassOfAxiom && !source.contains(axiom);
         OWLObject subject = query ? ((OWLSubClassOfAxiom)axiom).getSubClass() : axiom;
         Renderer renderer = new Renderer(violation.getOntology().getSignature());
-        return new ProfileViolation(renderer,subject,renderer.explain(violation,query));
+        return el ? new ProfileViolation(ElReasonerInfo.NAME,renderer,subject,renderer.explainEL(violation,query))
+            : new ProfileViolation(ReasonerInfo.NAME,renderer,subject,renderer.explain(violation));
     }
 
     /** Short names are safe only if they identify one IRI across the imports and query. */
@@ -43,9 +57,9 @@ final class ProfileViolation extends IllegalArgumentException {
         @Override public String getShortForm(OWLEntity entity) {
             String name = super.getShortForm(entity);
             if (ambiguous.contains(name)) return entity.getIRI().toQuotedString();
-            if (entity.isBuiltIn() && entity.getIRI().toString().startsWith(Datatypes.XSD)) return "xsd:" + name;
-            if (entity.isBuiltIn() && entity.getIRI().toString().startsWith(Datatypes.OWL)) return "owl:" + name;
-            return name.equals("possible") ? "'possible'" : name;
+            if (entity.isBuiltIn() && entity.getIRI().toString().startsWith(Namespaces.XSD.toString())) return "xsd:" + name;
+            if (entity.isBuiltIn() && entity.getIRI().toString().startsWith(Namespaces.OWL.toString())) return "owl:" + name;
+            return Manchester.quoted(name);
         }
 
         String show(OWLObject object) {
@@ -56,7 +70,7 @@ final class ProfileViolation extends IllegalArgumentException {
             return Manchester.render(object,this);
         }
 
-        String explain(OWLProfileViolation v, boolean query) {
+        String explainEL(OWLProfileViolation v, boolean query) {
             OWLAxiom ax = v.getAxiom();
             // Some axiom-level violations have no expression, and OWLAPI throws
             // if getExpression() is called on one of those reports.
@@ -115,12 +129,6 @@ final class ProfileViolation extends IllegalArgumentException {
             if (v instanceof UseOfObjectPropertyInverse)
                 return "Inverse properties are unsupported in OWL 2 EL."
                     + "\nSuggestion: Express the relationship in the forward direction.";
-            if (v instanceof UseOfNonSimplePropertyInObjectHasSelf)
-                return "A self restriction requires a simple object property."
-                    + "\nSuggestion: Check the property's transitivity, chains and subproperties.";
-            if (v instanceof UseOfPropertyInChainCausesCycle)
-                return "This chain creates an invalid cycle in the property hierarchy."
-                    + "\nSuggestion: Check the chain and its subproperty dependencies.";
             if (v instanceof UseOfAnonymousIndividual)
                 return "OWL 2 EL requires named individuals.\nSuggestion: Give the anonymous individual an IRI.";
             if (v instanceof CycleInDatatypeDefinition)
@@ -128,6 +136,23 @@ final class ProfileViolation extends IllegalArgumentException {
             if (v instanceof UseOfIllegalDataRange || v instanceof UseOfUnknownDatatype)
                 return "OWL 2 EL does not support the data range " + show((OWLObject)v.getExpression()) + "."
                     + "\nSuggestion: Use an allowed datatype, a singleton literal or an intersection of supported ranges.";
+            return explain(v);
+        }
+
+        String explain(OWLProfileViolation v) {
+            if (v instanceof UseOfNonSimplePropertyInCardinalityRestriction)
+                return "A cardinality restriction requires a simple object property."
+                    + "\nSuggestion: Check the property's transitivity, chains and subproperties.";
+            if (v.getClass().getSimpleName().startsWith("UseOfNonSimpleProperty"))
+                return "This use requires a simple object property."
+                    + "\nSuggestion: Check the property's transitivity, chains and subproperties.";
+            if (v instanceof UseOfPropertyInChainCausesCycle)
+                return "This chain creates an invalid cycle in the property hierarchy."
+                    + "\nSuggestion: Check the chain and its subproperty dependencies.";
+            if (v instanceof CycleInDatatypeDefinition)
+                return "Datatype definitions must be acyclic.";
+            if (v instanceof UseOfIllegalDataRange || v instanceof UseOfUnknownDatatype)
+                return "Unsupported OWL 2 DL data range " + show((OWLObject)v.getExpression()) + ".";
             if (v instanceof LexicalNotInLexicalSpace)
                 return "The literal is invalid for " + show(((LexicalNotInLexicalSpace)v).getExpression().getDatatype())
                     + ".\nSuggestion: Correct its spelling or datatype.";

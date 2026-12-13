@@ -1,0 +1,1616 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1.04in,headheight=14pt,headsep=18pt,footskip=29pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{newtxtext}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxmath}
+\usepackage{microtype,booktabs,enumitem,needspace,float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{fancyhdr}
+\definecolor{ink}{HTML}{183951}
+\definecolor{accent}{HTML}{14685F}
+\usepackage[colorlinks=true,linkcolor=ink,citecolor=accent,urlcolor=accent,
+  pdftitle={Modal DL with S5 Possibility and Necessity},
+  pdfauthor={ModalOWL project}]{hyperref}
+\usepackage{bookmark}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Modal DL with S5 Possibility and Necessity}
+\fancyhead[R]{\small\textsc{ModalOWL}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\raggedbottom
+\setlength{\emergencystretch}{1em}
+\renewcommand{\arraystretch}{1.17}
+\clubpenalty=8000
+\widowpenalty=8000
+\setlist{topsep=5pt,itemsep=3pt,parsep=0pt}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{example}[theorem]{Example}
+\newcommand{\DL}{\ensuremath{\mathcal{SROIQ}}}
+\newcommand{\Sfive}{\ensuremath{\mathsf{S5}}}
+\newcommand{\Sfour}{\ensuremath{\mathsf{S4}}}
+\newcommand{\nec}{\Box}
+\newcommand{\pos}{\Diamond}
+\newcommand{\NEXP}{\ensuremath{\mathsf{NExpTime}}}
+\newcommand{\NNEXP}{\ensuremath{\mathsf{N2ExpTime}}}
+\newcommand{\co}{\mathsf{co}\text{-}}
+\newcommand{\poly}{\operatorname{poly}}
+\newcommand{\Centre}{\figclass{Centre}}
+\newcommand{\home}{\mathsf{home}}
+\newcommand{\zone}{\mathsf{zone}}
+\newcommand{\step}{\mathsf{step}}
+\newcommand{\spoke}{\mathsf{spoke}}
+\newcommand{\FP}{\mathsf{FP}}
+\newcommand{\captest}{\ensuremath{\mathsf{Cap}}}
+\newcommand{\named}{\ensuremath{\mathsf{NAMED}}}
+\newcommand{\tr}[1]{\widehat{#1}}
+\newcommand{\bits}{\{0,1\}}
+\newcommand{\I}{\mathcal I}
+\newcommand{\J}{\mathcal J}
+\newcommand{\RBox}{\mathcal R}
+\newcommand{\figclass}[1]{\mathsf{#1}}
+\newcommand{\Urole}{\mathsf{U}}
+\newcommand{\Child}{\figclass{Child}}
+\newcommand{\Adult}{\figclass{Adult}}
+\newcommand{\term}[1]{\texttt{#1}}
+\newcommand{\repo}{https://github.com/ben-middleton/ModalOWL}
+
+\title{\bfseries\color{ink}Modal DL with S5 Possibility and Necessity\\[3pt]
+  \large\mdseries Rigid names, varying domains and the complexity of reasoning}
+\author{\normalsize ModalOWL project}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-1.6em}
+\begin{abstract}
+Modal DL adds possibility and necessity to OWL~2~DL class expressions.
+Assertions hold at a designated world and inclusions throughout its
+\Sfive{} cluster. A symmetric counterpart role suffices for a fragment.
+For rigid names, varying domains, keys and local cardinalities together,
+we give two decision procedures. One eliminates unsupported vectors of
+modal truths. The other translates the entire problem in polynomial time
+to one ordinary theory. For regular role hierarchies, consistency and
+actual satisfiability are \NNEXP-complete. The bound falls to
+\NEXP-complete with explicit role automata or without proper chains.
+The entailment problems have the corresponding complement complexities.
+We also characterize the function problem of computing the named
+hierarchy. Lean verifies the reductions and the upper and lower bounds
+from decoded syntax. The object results are unconditional. With unary data,
+the single-exponential bound holds exactly when a corresponding test
+on the number of available values belongs to \NEXP{}.
+\end{abstract}
+
+\section{What changes when a witness can look back?}\label{sec:intro}
+
+Suppose that every child could be an adult. The ontology states
+$\Child\sqsubseteq\pos\Adult$. Does it follow that
+\begin{equation}\label{eq:back}
+   \Child\sqsubseteq\pos(\Adult\sqcap\pos\Child)\,?
+\end{equation}
+At a world where the child is an adult, the original world witnesses
+the inner possibility exactly when the return step is available.
+Figure~\ref{fig:back} gives a two-world example distinguishing the two
+reasoners distributed with ModalOWL.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\small,>=Stealth,
+ world/.style={draw=ink,rounded corners=3pt,minimum width=2.25cm,minimum height=0.94cm,
+   fill=ink!3,align=center,inner sep=4pt}, edge/.style={draw=ink,->,semithick}]
+\foreach \x/\tag in {0/S4,7.7/S5}{
+  \begin{scope}[xshift=\x cm]
+   \node[world] (a) at (0,0) {$w_0$\\$\Child(p)$};
+   \node[world] (b) at (3.85,0) {$w_1$\\$\Adult(p)$};
+   \draw[edge] (a) to[bend left=12] (b);
+   \node[text=ink,above=0.18cm] at ($(a.north)!0.5!(b.north)$) {\bfseries\tag};
+   \ifdim\x pt>0pt
+     \draw[->,thick,accent] (b) to[bend left=22] (a);
+   \fi
+  \end{scope}
+}
+\end{tikzpicture}
+\caption{Each label lists the only one of the two classes true of $p$.
+Both worlds see themselves. On the left, $w_1$ has no child witness.
+On the right, symmetry makes $w_0$ available from $w_1$.}
+\label{fig:back}
+\end{figure}
+
+Modal EL evaluates possibility over reflexive, transitive frames
+\cite{el}. The left frame refutes~\eqref{eq:back}. Modal DL requires
+symmetry as well, so every adult witness for a child can look back to
+that child. This inference already distinguishes the engines on their
+shared syntax. Modal DL also adds necessity and the Boolean, relational
+and counting constructs of OWL~2~DL.
+
+The main question is whether this extra modal dimension increases
+combined complexity. Table~\ref{tab:results} gives our results. We use
+$\NEXP=\bigcup_p\mathsf{NTIME}(2^{p(L)})$ and
+$\NNEXP=\bigcup_p\mathsf{NTIME}(2^{2^{p(L)}})$ for polynomials $p$
+and input length $L$. A complexity entry for a decision problem denotes
+completeness under polynomial many-one reductions.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Task & Polynomial role automata & General regular hierarchies\\
+\midrule
+Consistency, actual satisfiability & $\NEXP$ & $\NNEXP$\\
+Instance entailment, subsumption & $\co\NEXP$ & $\co\NNEXP$\\
+Explicit named hierarchy & $\FP^{\NEXP}_{\parallel}$ & $\FP^{\NNEXP}_{\parallel}$\\
+\bottomrule
+\end{tabular}
+\caption{Combined complexity for Modal DL. The first column of bounds
+includes the case with no role chains or transitivity. Section~\ref{sec:capacity}
+states the datatype hypothesis. Section~\ref{sec:lower} defines the function
+classes and reductions in the last row.}
+\label{tab:results}
+\end{table}
+
+\Needspace{7\baselineskip}
+How can one check an exponential family of local witnesses without
+paying an extra exponential in time? We give each witness a short
+Boolean address. Ordinary role axioms then let us reason about all
+the addresses in a single interpretation. The proof separates this
+construction from the cost of expanding a role hierarchy. Regularity
+is a genuine hypothesis. A literal reading of one OWL~2 ordering condition admits an
+undecidable language already without modalities \cite[Sec.~8.4]{km}.
+We state the role assumption precisely in Section~\ref{sec:roles}.
+
+
+\section{Language and semantics}\label{sec:semantics}
+
+Take a finite imports closure in OWL~2 abstract syntax with the usual
+typing, simplicity, datatype and anonymous-individual conditions
+\cite{syntax,direct}. Use a regular property hierarchy in the sense of
+Section~\ref{sec:roles}. Extend the category of class expressions by
+\[
+ C ::= \cdots \mid \pos C \mid \nec C .
+\]
+The two constructors can occur in every class position, including
+fillers of qualified number restrictions, ranges, key classes and other
+modal operands. The Manchester tokens are \term{possible} and
+\term{necessary}. In RDF a class blank node bears one
+\term{owl:possibilityOf} or \term{owl:necessityOf} edge to its operand.
+These are extension predicates. Ordinary role expressions retain their
+local interpretation.
+
+\paragraph{Worlds and objects.}
+Fix an evaluation world $w_0$. Since accessibility is an equivalence
+relation, restricting the model to the equivalence class $W$ of $w_0$
+preserves truth at all its worlds. Any two members of $W$ see each
+other. Each $w$ carries an ordinary interpretation $\I_w$ with nonempty
+object domain $\Delta_w$. The domains may overlap arbitrarily. Every
+individual name $a$ has a fixed denotation in $\bigcap_w\Delta_w$.
+Distinct names can coincide. All worlds share the data domain, datatype
+map and literal denotations. Classes and properties may vary. In
+particular, $\Urole^w=\Delta_w^2$ for the universal object property.
+
+For $x\in\Delta_w$ let $W_x=\{v\in W\mid x\in\Delta_v\}$. Write $C^w$
+for the extension of $C$ in $\I_w$. The two new clauses are
+\begin{equation}\label{eq:clauses}
+\begin{aligned}
+  x\in(\pos C)^w &\ \Longleftrightarrow\
+    \exists v\in W_x\quad x\in C^v,\\
+  x\in(\nec C)^w &\ \Longleftrightarrow\
+    \forall v\in W_x\quad x\in C^v.
+\end{aligned}
+\end{equation}
+Thus $\nec C\equiv\neg\pos\neg C$. Since $w\in W_x$ and $W_x$ is the
+same at every occurrence of $x$, we obtain
+\[
+ \nec C\sqsubseteq C\sqsubseteq\pos C,\qquad
+ \nec\pos C\equiv\pos C,\qquad \pos\nec C\equiv\nec C.
+\]
+Repeated copies of the same modality also collapse. The guard $v\in W_x$
+matters. An absent unnamed object cannot refute necessity by its absence.
+
+\Needspace{10\baselineskip}
+\paragraph{Facts, laws and questions.}
+All class assertions and positive and negative property assertions hold
+at $w_0$. Anonymous individuals in them are existential witnesses shared
+within their document and standardized apart across imports. All other
+logical axioms hold at every world. In particular, a key compares values
+within a world. Its equality conclusion about names persists by rigidity.
+For a key, the subjects and the shared object values must belong to the
+local set $\named$, which contains all named denotations
+\cite[Secs.~2.2 and 2.3.5]{direct}.
+
+Each decision problem reduces to the existence of a model with an
+extra requirement. For entailment, the extra requirement describes
+a counterexample.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Question & Additional condition & Where\\
+\midrule
+Consistency & none & ---\\
+Actual satisfiability of $C$ & $C$ has an instance & $w_0$\\
+Failure of $C(a)$ & $\neg C(a)$ & $w_0$\\
+Failure of $C\sqsubseteq D$ & $C\sqcap\neg D$ has an instance & some $w\in W$\\
+\bottomrule
+\end{tabular}
+\end{center}
+In the last row the witness may be absent at $w_0$. The law
+$\{a\}\sqsubseteq C$ is equivalent to the assertion $(\nec C)(a)$,
+and is generally stronger than $C(a)$. The restrictions on simplicity
+apply to queried terms as well.
+
+Table~\ref{tab:results} distinguishes the polarity of these questions.
+The last two rows above search for a countermodel. A positive answer
+to an entailment question requires the absence of any such model.
+This distinction is implicit when complexity tables group consistency
+and entailment together \cite[Table~10]{profiles}. We do not assume
+either nondeterministic class is closed under complement.
+
+\paragraph{Size and scope.}
+We work on well-formed decoded inputs. The length $L$ counts the
+document and query, including signature lists, a common directory for
+data ranges and literals, and any supplied automata. Class identifiers,
+literal references, range references and thresholds are binary.
+Signature sizes count enumerated entries. We use tagged trees of pairs
+and numbers with one unit per pair and one per bit of a number, including
+one bit for zero. A prefix encoding uses at most four bits per unit.
+The input contains each axiom in the resolved closure once.
+We study unconstrained model existence. The results place no finite bound
+on domain size. We do not consider conjunctive query answering, modal
+operators on roles or rigid ordinary properties. Related work on modal
+description logics studies different choices for names, domain variation
+and global axioms \cite{artale}. Here the names are total and rigid, and
+only class expressions introduce modal transitions.
+
+\section{The counterpart role}\label{sec:direct}
+
+The following reduction explains why symmetry is useful in the ordinary
+target logic. It also identifies the obstruction posed by rigid names.
+
+\begin{proposition}\label{prop:direct}
+Suppose that the laws and the queried class expressions use no individual
+names, keys or universal object property. Rigid equalities and inequalities
+between names are permitted. Actual assertions can mention names outside
+modal operands, and the universal object property is absent throughout.
+Then one can reduce each model-existence test of
+Section~\ref{sec:semantics} in polynomial time to ordinary consistency.
+\end{proposition}
+\begin{proof}
+Introduce one fresh role $R$, make it reflexive, symmetric and transitive,
+and translate homomorphically with
+\[
+       (\pos C)'=\exists R.C',\qquad (\nec C)'=\forall R.C'.
+\]
+The new role is isolated from the old hierarchy. Its non-simplicity is
+harmless since it occurs only in these two restrictions. Ask for any
+required nonempty class by an existential assertion. To refute an
+instance assertion use the original name at the point.
+
+From a modal model form the disjoint union of occurrences $(w,x)$.
+Place ordinary edges only inside each summand and keep the original
+data values. Relate two occurrences by $R$ exactly when they have the
+same second coordinate. Interpret each name by its occurrence at $w_0$.
+The modal clauses follow from the definition of $R$. By induction,
+every name-free term has its expected extension on each summand.
+For actual assertions the same argument works at the actual summand,
+since any modal step leaves a name-free operand. Ordinary successor
+sets retain their cardinalities. The counterexample to a necessary
+inclusion, if required, contributes an occurrence in its own summand.
+
+Conversely let $\J$ be a model of the translation on $D$. For each
+permutation $f$ of $D$ preserving every $R$-class setwise, use a world
+with domain $D$. Use the identity at the point. Keep the names fixed,
+pull back each original atomic class along $f$, and put
+\[
+  r^f(x,y)\ \Longleftrightarrow\ r^\J(f(x),f(y)),\qquad
+  d^f(x,z)\ \Longleftrightarrow\ d^\J(f(x),z)
+\]
+for object and data properties respectively. Bijections preserve
+inverse edges, self edges, qualified counts and all local laws in the
+stated fragment. For any $x$, the values $g(x)$ as $g$ varies are
+exactly the $R$-successors of $f(x)$. Indeed, for each such successor $y$,
+the transposition of $x$ and $y$ is allowed. Hence induction gives
+$x\in C^f$ exactly when $f(x)\in (C')^\J$ for name-free $C$. The identity
+world satisfies the translated point requirements with the actual names.
+\end{proof}
+
+After checking consistency, one may test a subclass counterexample
+against the translated laws alone. Given a model of the facts and a
+second model witnessing the counterexample, take their disjoint union.
+Interpret the names in the first component. All relevant roles,
+including $R$, stay inside the components. The name-free laws and
+counterexample are preserved, and equalities and inequalities need
+only be enforced in the first component.
+
+For the unrestricted language consider $a\ne b$ and $(\pos\{a\})(b)$.
+Their direct translation admits two distinct objects in a single
+$R$-class. Rigidity forces $\pos\{a\}\equiv\{a\}$, so the original
+requirements are inconsistent. Also, a universal role in a disjoint
+union would see all summands. We therefore check modal obligations
+before identifying objects across interpretations.
+
+
+\section{Finite evidence for an S5 model}\label{sec:finite}
+
+First name each class subexpression by a fresh unary predicate,
+using both inclusions of its defining equivalence at all worlds.
+A definition refers to its immediate children by their names.
+Process assertions and both sides of a query in the same vocabulary.
+One can extend any model by the intended predicates. Conversely
+induction on subexpressions forces the intended readings in every
+expansion. This avoids repeated expansion of nested exact counts.
+Normalize the remaining constructors to conjunction, negation,
+existential restrictions, lower bounds, self, nominals and data tests.
+For instance a maximum of $k$ negates a minimum of $k+1$.
+Preserve every pair of positions when expanding a disjointness axiom,
+even if two of the expressions become identical.
+
+Replace each $\nec C$ by $\neg\pos\neg C$. For every distinct diamond
+operand use a label
+$P_i$. Write $F_i$ for its operand after translating inner diamonds.
+A hat denotes the resulting ordinary expression. Add the local laws
+\begin{equation}\label{eq:reflexive}
+                    F_i\sqsubseteq P_i \qquad(1\le i\le m).
+\end{equation}
+These laws express reflexivity. The test below supplies the converse
+witnesses.
+
+There are $n$ individual names in the input and query and $m$ labels.
+Both counts are $O(L)$ since repeated subexpressions, including those
+copied during expansion, share labels. A vector $t\in\bits^m$ specifies
+a complete modal type
+\[
+       T_t=\bigsqcap_{i:t_i=1}P_i\ \sqcap\
+            \bigsqcap_{i:t_i=0}\neg P_i .
+\]
+Let $B=\{a_1,\ldots,a_n\}$ be the nominal listing all names and put
+$B=\bot$ if $n=0$. We call objects outside $B$ \emph{unnamed}. This
+distinction refers to the input names, independently of any temporary
+witness for nonemptiness.
+
+\paragraph{One diagram.}
+Choose an equivalence relation on the names, one vector $t_a$ per
+name respecting that relation, and a set $S\subseteq\bits^m$ of permitted
+unnamed vectors. In every local test impose the translated laws,
+\eqref{eq:reflexive}, the full equality and inequality diagram,
+$T_{t_a}(a)$ for each $a$, and
+\begin{equation}\label{eq:cover}
+                    \top\sqsubseteq B\sqcup\bigsqcup_{t\in S}T_t .
+\end{equation}
+The empty disjunction denotes $\bot$. This condition permits a local
+world to realize any subset of $S$.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Obligation & Additional local requirement & Maximum number\\
+\midrule
+Actual world & Actual facts and any point condition & $1$\\
+Inclusion failure & $\tr C\sqcap\neg\tr D$ has an instance, if requested & $1$\\
+Name $a$, bit $i$ with $t_a(i)=1$ & $F_i(a)$ & $nm$\\
+$t\in S$, bit $i$ with $t_i=1$ & $\neg B\sqcap T_t\sqcap F_i$ has an instance & $m2^m$\\
+\bottomrule
+\end{tabular}
+\caption{A diagram is supported when every active obligation admits a
+local model. Each test may use a different interpretation.}
+\label{tab:obligations}
+\end{table}
+
+All entries in Table~\ref{tab:obligations} are ordinary local tests.
+Use an existentially bound individual to express nonemptiness.
+A new rigid name would affect both the obligations at other worlds
+and the participants in keys.
+
+\Needspace{7\baselineskip}
+\begin{theorem}[Support]\label{thm:support}
+The requested model exists if and only if some diagram is supported.
+\end{theorem}
+\begin{proof}
+For the forward implication, take equality of denotations, actual diamond
+truths on names and all unnamed vectors realized somewhere. The truth
+vector of an object is constant across its occurrences by
+\eqref{eq:clauses}. A witness for a positive bit realizes the operand
+on this same object. Rigidity ensures that a witness for an unnamed
+object stays unnamed. Hence every obligation is satisfied.
+
+Conversely, select one local interpretation for each active obligation.
+Call these interpretations templates. For a template $J$ and an object
+$x$ in it let $t_J(x)$ be its label vector. Form an address set
+$K=\{(J,x)\mid x\in\Delta_J\}$. For every template $J$ and every
+permutation $\pi$ of $K$ take a copy, assigning the following identifiers
+to its objects, with the two kinds of identifier disjoint.
+\[
+ e_{J,\pi}(x)=
+ \begin{cases}
+    [a] & x=a^J\text{ for an input name }a,\\
+    \bigl(t_J(x),\pi(J,x)\bigr)&x\text{ is unnamed}.
+ \end{cases}
+\]
+The named case is well defined by the diagram. Each assignment is
+injective on its local domain. Transport the entire local interpretation
+along it, including the local $\named$ set. Leave data values fixed.
+Thus every ordinary restriction, including restrictions counting distinct
+successors, holds just as in the template. Make all copies mutually
+accessible and designate the identity copy of the point template.
+
+Fix an occurrence of an object whose $i$th bit is true. A name has a
+witness by the third row of Table~\ref{tab:obligations}. For an unnamed
+identifier $(t,k)$ the last row supplies a template $J'$ with a witness
+$y$ of vector $t$ satisfying $F_i$. Choose $\pi'$ exchanging $(J',y)$
+and $k$. In that copy the required witness has identifier $(t,k)$.
+Conversely, whenever an operand holds, \eqref{eq:reflexive} forces its
+bit there. Every occurrence with the same identifier shares that vector.
+Thus a label is true precisely when its translated operand has a
+witness for that object. Induction on nesting depth recovers the original
+modal expressions and then all axioms and the query condition.
+\end{proof}
+
+This proof uses finitely many templates. A template may be infinite and
+so may the family of copies. A vector describes the observations shared
+across worlds. Several distinct objects of that vector can coexist in
+one world, as required, for example, by $\pos(\geq 2\,r.\nec A)$.
+
+
+\subsection{A deterministic bound on ordinary calls}\label{sec:prune}
+
+There are $2^{n^2+nm+2^m}$ Boolean tables including malformed diagrams.
+A nondeterministic search guesses one table and certifies at most
+$Q=2+nm+m2^m$ local tests. Even a deterministic search can avoid
+enumerating all subsets of vectors.
+
+\Needspace{9\baselineskip}
+\begin{proposition}[Elimination]\label{prop:prune}
+There is a deterministic reduction using at most
+\begin{equation}\label{eq:calls}
+                   2^{n^2+nm}(2^m+1)Q
+\end{equation}
+ordinary consistency calls, each of length at most
+$\operatorname{poly}(L)(1+2^m)$.
+\end{proposition}
+\begin{proof}
+Fix the equality table and the named vectors. Start with $S=\bits^m$.
+Inspect the active obligations. If all succeed, accept. If an actual,
+inclusion-failure or named obligation fails, reject these rigid choices.
+If an unnamed obligation for $t$ fails, delete $t$ from $S$ and restart.
+
+Indeed, replacing $S$ by any subset strengthens \eqref{eq:cover}.
+A failed obligation stays impossible while active. The first three
+kinds stay active under shrinking. A failed unnamed obligation can
+be deactivated only by deleting its vector. Thus each deletion preserves
+every supported subset. Cycles whose witnesses support one another can
+survive. There are at most $2^m$ deletions and one last inspection per
+rigid assignment. Only \eqref{eq:cover} needs an exponentially long
+list. It uses the original $m$ unary labels throughout.
+\end{proof}
+
+\Needspace{9\baselineskip}
+\begin{example}[Two successors with one vector]\label{ex:prune}
+Consider a simple property $r$, one name $a$ and the laws
+\[
+ A\sqcap E\sqsubseteq\bot,\qquad A\sqsubseteq\pos E,\qquad
+ E\sqsubseteq\pos A,\qquad C\sqsubseteq\pos Z,\qquad Z\sqsubseteq\bot .
+\]
+At the point require $(\geq 2\,r.(A\sqcap\neg\{a\}))(a)$. Order the
+bits as $\pos A,\pos E,\pos Z$ and try $000$ for $a$. Start with
+all eight unnamed vectors. The four ending in $1$ fail their $Z$
+obligation. Vector $100$ needs an $A$ witness, but every such witness
+has the second bit set. Similarly $010$ fails its $E$ obligation.
+The two remaining vectors are $000$ and $110$.
+
+The point needs two distinct unnamed successors of vector $110$.
+Take both to be in $A$ at the point and in $E$ at a second world,
+with $a$ outside all four classes throughout. These two worlds see each
+other and themselves. The successors share a vector and retain separate
+identities. The two positive bits support one another across worlds,
+although no single occurrence can realize both operands.
+\end{example}
+
+\subsection{Requesting vectors on demand}\label{sec:demand}
+
+One need not explicitly allow all viable vectors at the start.
+Keep a set $D$ of excluded vectors and a set $A$ of selected vectors.
+Forbid $T_t\sqcap\neg B$ for each $t\in D$. Begin with the point,
+goal and positive named obligations on a work list and $A=D=\varnothing$.
+In the first test of each obligation, further require
+\begin{equation}\label{eq:restricted}
+  \top\sqsubseteq B\ \sqcup\ \bigsqcup_{t\in A}T_t\
+        \sqcup\ \bigsqcap_i(\neg P_i\sqcup F_i).
+\end{equation}
+If it succeeds, remove the obligation. Otherwise test again without
+\eqref{eq:restricted}, still enforcing the exclusions.
+
+\begin{itemize}[leftmargin=1.4em]
+\item If the second test fails, a root obligation refutes this rigid
+assignment. For an unnamed obligation of vector $t$, insert $t$ into
+$D$ and restart with $A=\varnothing$ and the original work list.
+\item If it succeeds, some object lies outside the right side of
+\eqref{eq:restricted}. Require such a witness, then choose its bits
+one at a time. Retain a zero if consistent and otherwise take a one.
+Insert its vector into $A$, add the obligations of its positive bits
+and keep the unfinished obligation on the list.
+\end{itemize}
+
+\begin{proposition}\label{prop:demand}
+This procedure terminates. The work list can be emptied exactly when
+the rigid assignment extends to a supported diagram.
+\end{proposition}
+\begin{proof}
+Each bit decision preserves a possible completion. The recovered vector
+belongs to neither $D$ nor $A$. Between restarts each addition to $A$
+creates at most $m$ new obligations. Earlier successful tests stay
+successful as $A$ grows. Each restart increases $D$ and preserves all
+solutions by the deletion argument.
+
+When the list empties, take successful interpretations for the roots
+and the obligations of $A$. Choose $S$ to contain precisely their
+realized unnamed vectors. For a realized vector outside $A$, the last
+disjunct in \eqref{eq:restricted} supplies all its positive witnesses
+in the very same interpretation. Thus $S$ gives support. Conversely,
+a surviving solution rules out rejection.
+\end{proof}
+
+A preliminary relaxation treats even named occurrences as unnamed,
+omitting the diagram and the named obligations. Any cluster supplies
+a solution by its realized vectors. Failure therefore rules out
+every assignment. To search the rigid choices, use one bit per named
+label and one per unordered pair of distinct names. Try zeros on the
+undecided suffix. A prefix test retains all positive obligations fixed
+so far. Failure, even of just a root feasibility test, persists for
+every completion. Binary search finds a failing prefix. Increment its
+last zero and clear the following bits, skipping only excluded assignments.
+If the prefix has no zero there is no remaining candidate. The call
+bound in Proposition~\ref{prop:prune} refers to its simpler restart
+algorithm.
+
+\section{Role hierarchies and the scope of the result}\label{sec:roles}
+
+We use the regular role condition underlying \DL{}
+\cite{hks,kazakov}. Here is a sufficient syntactic formulation, including
+our convention for equivalences. Treat an inverse as an oriented letter.
+Resolve equivalence, symmetry and inverse axioms into unit inclusions.
+Add the inverse of each inclusion by reversing its word and inverting
+its letters. Identify mutually included letters. Transitivity is
+$rr\sqsubseteq r$. Discard tautological chains with the universal
+property as head.
+
+Require ranks equal on inverse letters and strictly increasing from
+subrole to superrole along the remaining proper unit inclusions.
+In a chain with head $r$, every letter must have smaller rank, with
+the following exceptions. The chain may be $rr$, or it may have
+one occurrence of $r$ at the left or right end with every other
+letter strictly smaller.
+
+Use the simplicity restrictions on number restrictions, self restrictions
+and property characteristics \cite[Sec.~11]{syntax}. Our certificate
+marks a set of simple roles closed under inversion and passage to
+subroles. It excludes the universal and empty object properties and
+all heads of inclusions of length greater than one. Every role used in
+a position requiring simplicity must be marked. The hierarchies from
+the lower bounds satisfy these conditions.
+
+\paragraph{Checking the conditions.}
+Compute mutual inclusion using just the unit rules. In a second graph
+draw an edge from every body letter to its head and join inverse
+letters in both directions. Rank each letter by the number of letters
+that can reach it, including itself. Every valid ranking is
+nondecreasing on paths. Thus an edge that increases such a ranking
+has no return path. Its head has strictly more predecessors than its
+tail, so our ranks preserve every required strict comparison. They
+also agree on inverses. It suffices to test the chain shapes once
+with these ranks. The largest possible simple set excludes exactly
+the letters reachable from a universal or empty letter or from a
+proper chain head. Check all use sites, including the query, against
+this set.
+
+\paragraph{Role languages.}
+Define $L_r$ as the least language containing the one-letter word $r$
+and closed under the inclusion rules. More precisely, an inclusion
+$r_1\cdots r_k\sqsubseteq r$ contributes
+$L_{r_1}\cdots L_{r_k}\subseteq L_r$. Work over the quotient letters.
+For each $r$ let $D$ be the union of the singleton language $\{r\}$
+and the concatenations contributed by nonrecursive inclusions with
+head $r$. Let $P$ collect
+the lower-rank prefixes in rules $P r\sqsubseteq r$, and let $S$ collect
+the lower-rank suffixes in rules $r S\sqsubseteq r$. Then
+\[
+ L_r=P^* D S^*
+ \quad\text{or, if } rr\sqsubseteq r\text{ is present,}\quad
+ L_r=(P^* D S^*)^+ .
+\]
+Each expression contains the base languages and is closed under the
+rules. Every word in it can be generated by adjoining prefixes and
+suffixes, and concatenating generated words in the transitive case.
+This proves equality by rank induction. Unfolding to the next lower
+rank multiplies size by at most a polynomial in the original hierarchy
+length. With at most linearly many ranks, the resulting nondeterministic
+finite automata have total size $a\leq 2^{\operatorname{poly}(L)}$.
+Epsilon transitions are allowed. The bound concerns automata for the
+original roles alone. Section~\ref{sec:pack}
+describes how to extend these automata for the ordinary translation.
+
+For the smaller complexity bound we require that correct role automata
+be constructible in polynomial time in the original input.
+When every production has length at most one, use one state per
+oriented role and a common accepting state. From $r$, read $r$ to
+accept, jump silently to $s$ for $s\sqsubseteq r$, or jump silently
+to acceptance for reflexivity of $r$. This handles inverse roles,
+symmetry and unit cycles in polynomial time. One can also take explicit
+correct automata as part of a representation, counting their length.
+A promise that an unknown small automaton exists would not by itself
+supply an algorithm for finding it.
+
+\paragraph{Why regularity must be stated.}
+The ordering condition printed in the structural specification
+\cite[Sec.~11.2]{syntax} prohibits a path of unit inclusions opposite a
+strict comparison. A cycle can alternate unit inclusions and strict
+comparisons without violating that individual test. Hoehndorf
+\cite[Sec.~8.4, Theorem~8]{km} uses this gap to reduce disjointness of
+two context-free languages to consistency. The reduction assigns a
+pair of levels to each grammar symbol and alternates them between a
+production and its children. It can enforce incompatible labels at
+the end of a word generated by both grammars.
+
+Consequently the literal wider reading already has undecidable
+consistency. The modal-free embedding of Section~\ref{sec:lower}
+transfers this obstruction immediately. Our regularity hypothesis
+rules out such alternating cycles. It is also important in practice.
+The bundled OWLAPI profile check rejects the alternating-cycle example
+in our tests. That test establishes behaviour on the example, and
+does not prove equivalence of an implementation's validator with a
+mathematical regularity condition.
+
+
+\section{One ordinary theory of polynomial size}\label{sec:pack}
+
+Table~\ref{tab:obligations} may require exponentially many local
+interpretations. Expanding the cover \eqref{eq:cover} and applying a
+black-box time bound in its length could lose an exponential.
+We give a second reduction that avoids this expansion altogether.
+It uses a fresh copy of the universal role \emph{within} each local
+domain and leaves the true universal role available for global tests.
+
+\begin{theorem}[Simultaneous translation]\label{thm:pack}
+For each question in Section~\ref{sec:semantics} one can construct
+in deterministic polynomial time a single ordinary theory consistent
+exactly when the requested model or countermodel exists. It uses
+a singleton, has no keys, preserves regularity and simplicity, and
+can be supplied with correct role automata in polynomial time given
+the original automata. No decision assumption on the data ranges is
+needed for the translation.
+\end{theorem}
+
+\subsection{Addresses and local domains}
+
+Use $2+n+2m$ unary address bits. Two bits mark the point and goal.
+A one-hot selector chooses a name, a second selector chooses a bit
+to witness and $m$ further bits can record an unnamed vector. A
+named request sets the two selectors, an unnamed request the second
+selector and its vector. The point and goal each set just their marker.
+These codes distinguish all potential requests. They serve only to
+bound the number of domains that a model may need. The axioms never
+enumerate addresses or prescribe the contents at any particular one.
+
+Call a nonempty address class a \emph{slice}. For a property $r$,
+preserving a Boolean test $D$ along $r$ means imposing both
+\[
+ D\sqsubseteq\forall r.D,\qquad
+ \neg D\sqsubseteq\forall r.\neg D .
+\]
+Require $\top\sqsubseteq\exists\home.\Centre$ and preserve every
+address bit along $\home$. Write $D_i$ for address bit $i$.
+For each $i$ introduce a functional role $\step_i$ preserving
+all bits except $i$. Add
+\[
+ \Centre\sqcap D_i\sqsubseteq
+   \exists\step_i^{-}.(\Centre\sqcap\neg D_i),\qquad
+ \Centre\sqcap\bigsqcap_j\neg D_j\sqsubseteq\{o\}.
+\]
+There is exactly one centre per slice. For uniqueness induct on the
+number of ones in its address. With no ones use the singleton $\{o\}$.
+Otherwise two centres have predecessors at the same address with
+one fewer one. The predecessors coincide by induction, so functionality
+identifies the centres. The centre is an ordinary object of the slice,
+even when the local domain is forced to be a singleton.
+
+Preserve all address bits along original ordinary object properties,
+a fresh symmetric property $\zone$, and a functional property
+$\spoke_a$ for each individual identifier $a$, including auxiliary
+identifiers for assertions. Impose
+\[
+ \home\,\home^{-}\sqsubseteq\zone,\qquad
+ \Centre\sqsubseteq\exists\spoke_a.\top,\qquad
+ \exists\spoke_a.\top\sqsubseteq\Centre .
+\]
+The common centre makes $\zone$ universal on its slice. The expression
+$N_a=\exists\spoke_a^{-}.\top$ is a singleton there. These observations
+also hold when identifiers coincide.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,>=Stealth,
+  slice/.style={draw=ink!70,rounded corners=6pt,fill=ink!3},
+  obj/.style={circle,fill=white,draw=ink,inner sep=1.7pt,minimum size=6mm},
+  c/.style={obj,fill=ink,text=white}, every node/.style={font=\small}]
+  \foreach \u/\s in {0/0,5.9/1}{
+    \draw[slice] (\u,0) rectangle +(4.5,2.35);
+    \node[c] (c\s) at (\u+2.25,1.68) {$c_{\s}$};
+    \node[obj] (a\s) at (\u+.85,.52) {$a_{\s}$};
+    \draw[->,ink] (c\s) -- node[above left,inner sep=1pt,font=\scriptsize] {$\spoke_a$} (a\s);
+  }
+  \node[anchor=west,text=ink] at (.12,2.03) {Address $00$};
+  \node[anchor=east,text=ink] at (10.28,2.03) {Address $01$};
+  \node[obj] (x) at (3.62,.52) {$x$};
+  \node[obj] (y) at (9.52,.52) {$y$};
+  \draw[->,ink] (x) -- node[above right,inner sep=1pt,font=\scriptsize] {$\home$} (c0);
+  \draw[->,ink] (y) -- node[above right,inner sep=1pt,font=\scriptsize] {$\home$} (c1);
+  \draw[->,ink] (c0) to[out=45,in=135] node[above] {$\step_i$} (c1);
+  \draw[->,accent,thick] (x) to[out=-45,in=-135] node[below] {$W_j$} (y);
+  \node[text=accent,anchor=north] at (3.14,-.03) {$P_j(x)$};
+  \node[text=accent,anchor=north] at (9.9,-.03) {$F_j(y)$};
+\end{tikzpicture}
+\caption{Two slices, showing two of the address bits and selected
+edges. The address step changes bit $i$. A witness edge $W_j$ may
+cross slices and must preserve the entire modal vector and all rigid
+name tests. The local universal relation stays within each slice.}
+\label{fig:slices}
+\end{figure}
+
+\paragraph{Local laws and support.}
+Translate every input nominal by $N_a$ and the input universal object
+property by $\zone$. Keep the original role laws after this substitution,
+omitting tautological universal heads. Impose all translated class
+inclusions and~\eqref{eq:reflexive}. Express a list of nonemptiness
+requirements $C_1,\dots,C_k$ by nonemptiness of
+$\Centre\sqcap\bigsqcap_j\exists\zone.C_j$. Do this separately for
+the point and the goal. Each list has a common slice.
+
+For each \emph{rigid} name $a$ and for $D$ ranging over rigid $N_b$
+and modal labels $P_i$, impose
+\[
+ N_a\sqcap D\sqsubseteq \forall\Urole.(\neg N_a\sqcup D).
+\]
+Thus equality of names and all their label vectors agree between
+slices. For each $i$ add $P_i\sqsubseteq\exists W_i.F_i$, where the
+fresh property $W_i$ preserves every modal label and every rigid
+$N_a$. An edge certifies the right kind of witness. It need not itself
+give the equivalence relation of a modal model.
+
+\subsection{Keys and data values}\label{sec:data}
+
+We minimize $\named$ to the denotations of the rigid names.
+Shrinking it to this set can only weaken key antecedents. No other
+axiom observes it. Neither temporary assertions nor the new singleton
+in the target enlarge the set used to interpret source keys.
+
+For a key and each pair $a,b$ of rigid names, apply the following
+inclusion at the centre. If both objects are in the key class and share
+a named successor for every object component, then they coincide or
+a data component $p$ has a separation flag $B_{abp}$. To see that
+these are ordinary class tests, put $[a]D=\exists\spoke_a.D$.
+The coincidence test is $[a]N_b$. The test for a shared successor
+under $r$ is
+\[
+  \bigsqcup_{z\ \mathrm{rigid}}
+       \bigl([a](\exists r.N_z)\sqcap[b](\exists r.N_z)\bigr).
+\]
+A key with no data components must force coincidence whenever the
+antecedent holds.
+
+It remains to implement the conditional assertion that two data rows
+have no common $p$-value. A row gives one set of values per data
+property at a single subject. Express all observed unary data tests as
+\[
+                U=(\geq k\,p.E).
+\]
+Use complements of ranges for universal restrictions and singleton
+ranges for literal tests. Reduce functionality to a negative lower
+bound. The remaining row laws are inclusions, disjointness and ranges.
+Keep the empty property empty in all copies. The universal data
+property may occur only in tautological superproperty position, which
+we discard.
+
+Keep the main row at each object. For each rigid name $a$ make a
+stored row at the centre, using a fresh copy of the data properties.
+Require every observed test on this row to agree with the main row
+reached by $\spoke_a$. For every potential flag $g=(a,b,p)$ make a
+further copy of each stored vocabulary, called the shadow for $g$.
+Apply the row laws independently in each vocabulary. Make the two
+$p$-properties in the shadows for $a,b$ under $g$ disjoint.
+For a repeated property this means containment in the empty property.
+
+\begin{lemma}[Simultaneous separation]\label{lem:data}
+Polynomially many additional ordinary axioms suffice to recover rows
+satisfying all enabled separations together, while preserving the truth
+of every observed test.
+\end{lemma}
+\begin{proof}
+For each name $a$ and each $U=(\geq k\,p.E)$ use a fresh pool property
+$K_{aU}$ below stored $p$ for $a$. Forbid $k+1$ values in $E$ on that
+property. For each $g$ introduce a subproperty $J_{gaU}$ of both
+$K_{aU}$ and shadow $p$ for $a$ under $g$. Require
+\[
+ B_g\sqcap U^{\mathrm{stored},a}
+      \sqsubseteq (\geq k\,J_{gaU}.E).
+\]
+If $U$ is true, each enabled shadow contains at least $k$ qualifying
+values from a common pool of at most $k$. Thus all contain the same
+$k$ values. Intersect the stored row componentwise with every enabled
+shadow. True lower bounds survive and false ones cannot become true.
+The row laws survive intersection and all enabled separations hold.
+With no enabled flags the stored row already suffices.
+
+Use one representative name per denotation for the recovered row.
+The key check was imposed on every pair, including representatives.
+Coincident names agree on observed tests through their common main
+row. Objects outside the rigid denotations keep the main row.
+
+Conversely, given actual local data rows, enable just true separations.
+Copy all stored rows into every enabled shadow and use empty disabled
+shadows. For a true test select $k$ qualifying values into its pool and
+copy them to the corresponding parts for enabled shadows. Empty pools
+suffice for false tests. This realizes the axioms. All new indices are
+tuples of fixed arity over names, data properties and tests. Each
+number $k$ or $k+1$ is written in binary.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:pack}]
+Given support, choose a template per obligation as in
+Theorem~\ref{thm:support}. Use one slice per Boolean address, copying
+the point template for unused addresses. Choose an existing object as
+centre in each. Set $\home$ to this centre, $\zone$ to the full local
+relation, and $\step_i$ to the links between centres that set bit $i$
+from zero to one while preserving the other bits. Use the spokes to
+interpret the local identifiers. Support supplies every required
+$W_i$-edge. Lemma~\ref{lem:data} supplies the data rows.
+
+Conversely, take the nonempty slices. The address rules and
+Lemma~\ref{lem:data} preserve all local tests by induction on class
+expressions, including tests of cardinality and identity. Every role
+path stays within its slice. The key inclusions ensure the original
+keys. Read the named diagram from any slice and take $S$ to be the
+realized unnamed vectors. The $W_i$-edges provide all the witnesses
+in Table~\ref{tab:obligations}. This is a supported diagram.
+
+For the profile check, identify both orientations of the explicitly
+symmetric $\zone$. Use the old rank of the universal letter for it,
+raising the old ranks together above the new $\home$ letter. The
+only new proper chain has head $\zone$. Neither it nor its old
+superproperties need to be simple. All new functionality constraints
+are on simple roles. In an old role automaton replace each transition
+on the old universal letter by the choice of $\zone$ or the path
+$\home\,\home^{-}$. Each replacement describes exactly the two
+expansions of this letter. The other fresh letters and the actual
+universal letter have only their singleton languages. The construction
+therefore preserves the polynomial automaton regime. All axiom lists
+are built by polynomially bounded iterations over the input vocabulary
+and syntax. Section~\ref{sec:machines} describes how the time bounds
+are checked on their encodings.
+\end{proof}
+
+\section{The ordinary certificate and the upper bounds}\label{sec:local}
+
+We prove the time bound for the ordinary theory just constructed.
+The argument uses the idea of recording bounded requests between
+types from two-variable logic with counting \cite{ph}. We give the
+verification and both directions of the model construction explicitly.
+In particular, we need no assumption that a satisfiable theory has a
+finite model.
+
+\subsection{The datatype hypothesis}\label{sec:capacity}
+
+A directory fixes a common value space, the denotation of each literal
+and a unary predicate for each decoded data range. It may itself be
+encoded in the input. Include the full range, complements and literal
+singletons. For a conjunction $\pi$ of signed range tests define
+\[
+ \captest(\pi,k)\quad\Longleftrightarrow\quad
+       \text{at least $k$ distinct values satisfy $\pi$}.
+\]
+Our only datatype hypothesis is membership of this decision problem
+in \NEXP{}, counting the directory and the binary threshold in the
+length. Only positive answers need certificates. We make no claim here
+that a particular implementation of W3C datatypes meets the hypothesis.
+
+\begin{proposition}[Capacity criterion]\label{prop:capacity}
+For a given directory interpretation, the capacity hypothesis holds
+if and only if consistency belongs to \NEXP{} on inputs with explicit
+role automata. The same equivalence holds for inputs without proper
+chains.
+\end{proposition}
+\begin{proof}
+Sufficiency of the capacity hypothesis follows from
+Theorem~\ref{thm:upper} below. For necessity use one individual $b$,
+one fresh data property $p$ and no role axioms. Require $b$ to have
+exactly $k$ distinct $p$-values. For each positive test $D$ in $\pi$,
+require at least $k$ such values in $D$. For each negative test require
+at most zero in $D$. Every one of the $k$ values must then satisfy
+all the tests. Conversely, any $k$ satisfying values provide a model,
+including the empty choice for $k=0$. This polynomial reduction
+preserves the directory. In particular it needs no new range name for
+the conjunction.
+\end{proof}
+
+The object-only result needs no hypothesis. Lean proves that with no
+ordinary data properties, changing the directory has no effect, even
+for expressions using the empty data property. It also verifies a
+nontrivial instance with values $\mathbb N$, literal $i$ denoting $i$
+and range $i$ denoting $[0,i]$. All values above the greatest index
+mentioned by a pattern agree on its tests. Enumerating up to a binary
+size bound on the indices and taking $k$ more values from the tail
+therefore suffices.
+
+\paragraph{One data row.}
+Since the translation removed keys, the remaining data requirements
+are independent between subjects. Retain $k$ qualifying values for each
+true lower bound of threshold $k$, keeping the entire column of property
+memberships at each retained value. No false lower bound becomes true,
+and inclusions, disjointness and range constraints survive deletion of
+other columns. A row certificate lists these columns with their full
+patterns on the relevant range indices. Check the property conditions
+and the positive and negative test results directly. For each pattern
+occurring $k$ times, verify $\captest(\pi,k)$. Different patterns are
+disjoint, so the columns can be assigned distinct actual values.
+Rows at different subjects can reuse values. Each capacity request
+has polynomial length even when the number of columns is exponential.
+
+\subsection{Local checks on an object}\label{sec:automata}
+
+Let $N$ be the length of the ordinary input with its explicit role
+automata. List the occurring subexpressions, including the singleton,
+$\top,\bot$ and $(\ge 2\,r.\top)$ for each functionality test.
+Use the bound
+\[
+ M=1+\#\{\text{existential and universal restrictions}\}
+       +\sum_{\text{object and data lower bounds}} k .
+\]
+Then $M\le 2^{\poly(N)}$. A unary type records truth values on the
+list and the role labels of its loop. It also has Boolean entries
+$[r,q,C,b]$ for a state $q$ of the automaton for $r$, a listed class
+$C$, and $b\in\bits$. Their intended assertion is that every accepting
+continuation from $q$ ends at an object where $C$ has truth value $b$.
+The number of bits in a type is polynomial in $N$.
+
+Store a \emph{star} at each object. It consists of its type and a list
+of at most $M$ requests for distinct other objects. A request specifies
+a target type, the role labels in both directions and whether the target
+also requests the reverse edge. Call a doubly requested edge
+\emph{joint}. The loop is inspected separately. The following checks
+use only a star, its data row and pairs of occurring types.
+
+\begin{enumerate}[leftmargin=1.6em]
+\item Check the Boolean connectives, data tests, inclusions, self tests
+and functionality. Require instances of all nonempty classes and exactly
+one instance of the singleton. On loops and requested pairs, check both
+orientations, inversion, unit inclusions, disjointness and presence of
+the universal letter. Reflexive roles must label loops.
+\item A true existential or a false universal requires one witness,
+including the loop as a candidate. A false $\exists r.C$ or a true
+$\forall r.C$ sets the start entry for $C$ with value zero or one,
+respectively. At every object require the start entry for the empty
+role with endpoint condition $\bot$ true.
+\item Propagate entries along epsilon arcs at the same object and
+along labelled arcs on every recorded edge in either direction.
+Check propagation for the universal letter on \emph{every} ordered
+pair of occurring types. At a final state require the stated truth
+value locally.
+\item Evaluate each $(\ge k\,r.C)$ by counting the loop and the
+outgoing requests. For a one-sided request, the reverse direction
+must not qualify at the target for any false lower bound there.
+This prevents uncounted incoming edges from violating an upper bound.
+\end{enumerate}
+
+\begin{lemma}[Local correctness]\label{lem:local}
+An ordinary model exists exactly when there is a population of stars
+passing these checks whose requests can be connected as specified.
+\end{lemma}
+\begin{proof}
+In a model, give the entries their intended continuation meaning.
+Select the required existential witnesses and universal counterexamples.
+For a true lower bound select $k$ witnesses. For a false one select
+\emph{all} qualifying neighbours, fewer than $k$. Merge duplicate
+requests, handling loops separately. This gives the bound $M$ and
+ensures the reverse condition on one-sided requests. Label each chosen
+pair by the original relations. Propagation follows by prefixing an
+automaton run. A path accepted from the start implies an actual role
+edge by the hierarchy, so every required start entry is true.
+
+Conversely, connect the requests, add loops with their recorded labels
+and put the universal letter on every pair. Interpret $r$ by all paths
+whose words belong to $L_r$. The grammar rules give the required
+inclusions. Closure respects inverses and adds no edges to simple
+roles. Indeed, every derivation for a simple role uses only unit or
+empty productions below it. The corresponding edges and loops are
+already present. A pair with only the universal letter cannot create
+a simple edge since the universal role is non-simple. Disjointness,
+self and all counts therefore remain exact. The empty role stays empty
+because an accepting path would require $\bot$ true at its end.
+Propagation along each finite run proves every required endpoint
+condition. The explicitly requested witnesses give the opposite
+directions. Induction on expressions recovers exactly the indicated
+truths, and hence all the axioms.
+\end{proof}
+
+\subsection{Connecting the requests}
+
+The number of possible stars can be too large to enumerate. We record
+only some stars, each with a positive binary multiplicity or the symbol
+$\infty$, interpreted in the reconstruction as countably many copies.
+First refine the unary types into \emph{colours}. In an actual model,
+separate distinct objects at distance one or two along joint requests.
+There are at most $M+M^2$ such neighbours per object, so $1+M+M^2$
+shades suffice. This holds also for infinite models. A maximal partial
+proper colouring exists by taking unions of chains, and a missing
+object could still be assigned a free shade. Within a type and shade,
+split any group of size less than $6M+1$ into singleton colours.
+All other colours are called abundant. The number $c$ of possible
+colours and the number $e$ of possible edge labels are at most
+$2^{\poly(N)}$.
+
+\begin{lemma}[Realization]\label{lem:wire}
+The following checks on a table of stars with refined colours suffice
+to realize their requests. Every actual population admits a refinement
+passing the checks, counting any infinite size as $\infty$.
+\begin{enumerate}[leftmargin=1.6em]
+\item Every target colour occurs. A singleton colour occurs once,
+an abundant one at least $6M+1$ times. The anchor has a single
+singleton colour.
+\item A request to a singleton colour or a joint request uses a
+colour different from the source colour. A list never repeats a
+singleton target colour and never repeats a joint target colour
+among its joint requests.
+\item For every source colour, target colour and oriented edge label,
+the number of joint requests equals the number with colours exchanged
+and label reversed.
+\item For every singleton source $x$ and colour $d$, the number of
+one-sided requests from $x$ into $d$ is at most the number of objects
+of colour $d$ making no request to $x$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+The checks follow from injectivity of the actual target lists,
+the colouring and the meaning of joint selection. For sufficiency
+expand each multiplicity. Match joint requests bijectively with their
+reverses, taking each pair of opposite specifications once.
+The uniqueness checks prevent collisions.
+
+For a singleton source choose distinct targets from the supply
+in the fourth check. For a one-sided request from an abundant colour
+to a singleton use the unique target. No reverse choice can conflict
+with either construction. For the remaining requests, split every
+abundant colour into three groups, each of size at least $2M$.
+Send each object in group $j$ to group $j+1$ modulo three of the
+desired colour. This excludes both loops and accidental reverse
+requests. Reserve two distinct candidates per list position in
+each target group. At most one candidate can already be a joint
+target of this colour. Choose the other. Thus every position gets
+a different endpoint.
+\end{proof}
+
+\subsection{Bounding the table}
+
+\begin{lemma}[Compression]\label{lem:tables}
+If a population exists, there is an accepting table with both its
+number of records and the bit length of each finite multiplicity
+bounded by a polynomial in $c,e,M$.
+\end{lemma}
+\begin{proof}
+Keep a reserve of at most $B=(c+c^2)(6M+1)$ objects, counted once.
+Sample up to $6M+1$ per colour and per supply set from the fourth
+check, taking the whole set if smaller. Remove duplicates from the
+reserve. This preserves occurrence, abundance, singletons and supply.
+The remaining constraints on multiplicities are at most $d=c^2 e$
+balance equations. Each side counts membership in a set of objects.
+A star contributes zero or one to each side by uniqueness of the
+joint target colour.
+
+When both sides of an equation are infinite, choose a representative
+of each outside the reserve and all finite sides. Assign it infinite
+multiplicity. This is possible since only finitely many finite sets
+are excluded. Such representatives leave the finite equations unchanged.
+For the finite equations, the union of their sides outside the reserve
+is finite and supplies an initial integral solution. Reserve contributions
+to each side are constants between zero and $B$.
+
+Record membership in both sides of every finite equation as a
+zero-one column of dimension at most $2d$. Choose a representation
+of the original sums with fewest positive columns, say $s$.
+Two subsets with the same column sum would permit removal of
+a column. Cancel the intersection, subtract the minimum positive
+coefficient on a nonempty side and add it to the other side.
+Thus $2^s\le(s+1)^{2d}$, which implies $s\le8(2d)^2$.
+
+Now preserve just the balance equations with their constants.
+On this support choose a nonnegative solution $w$ of least total
+weight. For a positive coordinate $W=w_j$, put
+$u_i(k)=\lfloor k w_i/W\rfloor$ for $0\le k\le W$.
+The difference of the variable sums on the two sides of each
+equation at $u(k)$ is in $[-s-B,s+B]$. Before rounding it has
+magnitude at most $B$, and rounding changes it by at most $s$.
+Equal difference vectors for $k<k'$ would permit subtraction
+of $u(k')-u(k)$ from $w$. This vector is nonnegative, is positive
+at $j$, and preserves every equation. Minimality therefore gives
+\[
+                   W < (2(s+B)+1)^d .
+\]
+Drop zero coefficients. The reserve, the infinite representatives
+and these weighted columns have the required bounds. All retained
+stars came from the original model. The checks on types, their pairs
+and the required instances still hold.
+\end{proof}
+
+\begin{theorem}[Upper bounds]\label{thm:upper}
+Under the hypothesis of Section~\ref{sec:capacity}, existence
+of the model or countermodel in Section~\ref{sec:semantics} belongs
+to \NEXP{} with polynomially constructible role automata and to
+\NNEXP{} for arbitrary regular hierarchies.
+\end{theorem}
+\begin{proof}
+For an ordinary input with explicit automata, guess the table and
+one data row per record with its positive capacity certificates.
+Lemmas~\ref{lem:local}--\ref{lem:tables} give soundness and a
+certificate of length at most $2^{\poly(N)}$ on every yes-instance.
+The verifier checks the indicated entries, scans pairs of records,
+and sums binary multiplicities with an absorbing infinity tag.
+It never expands a large multiplicity into separate objects.
+All checks take deterministic polynomial time in the combined length
+of the input and certificate. The Lean verifier is total also on
+malformed certificates. Its decoding maps them to tables on which
+the same soundness argument applies.
+
+Theorem~\ref{thm:pack} and Section~\ref{sec:roles} give
+$N\le\poly(L)$ in the first regime and
+$N\le 2^{\poly(L)}$ in the second. In the latter the automata can
+be built in singly exponential time. Substitution gives the stated
+bounds. All finite guesses may also be searched deterministically,
+giving decidability with no appeal to a backend solver.
+\end{proof}
+
+
+\Needspace{11\baselineskip}
+\section{Tightness and classification}\label{sec:lower}
+
+\subsection{From bounded runs to class satisfiability}\label{sec:grid}
+
+We recall the two levels of ordinary hardness
+\cite[Sec.~4]{tobies}\cite[Corollary~6]{kazakov}. For the formal
+lower bounds we give a reduction covering both levels with the same
+grid argument. The only input-dependent part of the tile system is
+the initial word and the size parameter.
+
+\paragraph{Computation squares.}
+Fix a nondeterministic machine with finite control and a fixed finite
+number of stacks over a finite alphabet. A step sees the top symbols
+and may push, pop or leave each stack unchanged. An empty stack has
+a separate marker. The input starts on the first stack. We allow idle
+steps. A time bound means that yes-instances have a run accepting by
+the bound and negative inputs have no accepting run of any length. We use binary encodings of the finite trees described
+in Section~\ref{sec:semantics}.
+
+For a polynomial $p$, put $u=p(L)$ and take
+\[
+ a=u\ \text{or}\ a=2^u,\qquad H=2^{a+1},
+\]
+according to the level. Then $H-1$ steps suffice in either case.
+Represent a run by an $H$-by-$H$ square. Row $j$ describes time $j$.
+Each tile contains a state, an action on all stacks and the next state,
+together with the vectors of stack symbols at three consecutive depths.
+Horizontal tests equate the state and action information and overlap
+neighbouring windows. The left boundary verifies the transition on
+the top symbols and marks the absent left neighbour. Vertical tests
+update each middle symbol from the window above and pass on the state.
+The top row receives the initial state, the word and blanks. The last
+row requires acceptance.
+
+Each run gives such a tiling. Conversely read the actions at the left
+boundary. In row $j$, induction on $j$ recovers the true contents at
+every depth $i$ with $i+j<H$. A step needs at most the two neighbouring
+depths and the current one in the preceding row. Consequently an
+unconstrained neighbour beyond the right edge cannot falsify any top
+symbol used to validate a transition. This proves equivalence even
+when only a prefix of the initial stack fits on the square.
+
+\paragraph{One strip per cell.}
+Use simple properties $r,h,v$. The required class is the conjunction
+of start and origin. Make $r$ serial. From each start require all
+endpoints after $a$ steps of $r$ to be finishes. A finish is live
+and all its $r$-successors are sinks. Sinks remain sinks. Live means
+outside the sink class. Thus a strip consists of $a+1$ live positions
+followed by a sink. Give each position one digit and one incoming
+carry for each of two coordinates, least significant digit first.
+Propagate origin along $r$ and require both digits zero on it.
+
+Each carry begins true at a start. Its value at a live successor
+is the conjunction of the digit and carry at the current position.
+At the finish that conjunction therefore tests whether all digits
+are one. Unless the horizontal coordinate is maximal, require an
+$h$-successor start at the finish. Do the same vertically with $v$.
+To update corresponding digits in successive strips use the paths
+\begin{equation}\label{eq:paths}
+                  r^i\,d\,r^{a-i}
+             \qquad(0\le i\le a,\ d\in\{h,v\}).
+\end{equation}
+A path going from a digit through its finish and across to the next
+start lands at the same digit position there. For $d=h$, transmit
+the exclusive-or of horizontal digit and carry, and copy the vertical
+digit. For $d=v$, exchange the two directions. Use inclusions for
+both truth values.
+
+Require a unique predecessor whenever there is one, for $h,v$ at
+every object and for $r$ at live objects. A finish with both
+coordinates maximal must equal one fixed nominal. Following the
+two increments from the origin gives a strip for every coordinate.
+To prove uniqueness, induct backwards from the far corner. At that
+corner the nominal identifies the finish, and uniqueness of live
+predecessors identifies the whole strip. At any other coordinate
+choose a direction still admitting an increment. Both proposed
+strips reach the unique neighbouring start by the induction
+hypothesis. Inverse functionality identifies their finishes, then
+again all positions. Thus the two ways around each square agree.
+
+Require at least one tile at each start and copy its tile labels to
+the finish. Forbid all disallowed neighbour labels in the two
+directions. A west marker propagates vertically from the origin.
+The two maximum-coordinate tests impose the east and south boundaries.
+A chain of classes indexed by input positions marks the word along
+the first row, followed by a persistent blank marker. Every choice
+of a tile from each start now gives a legal tiling. Conversely take
+a strip per cell in a tiling, connect its finish to the appropriate
+neighbouring starts, and send its final $r$-edge into a closed sink.
+This realizes all the rules.
+
+\paragraph{Two encodings of the paths.}
+At the first level, write the $r^a$ and~\eqref{eq:paths} tests as
+nested universal restrictions for every split. Their length is
+polynomial in $u$ and there are no role inclusions. At the second
+level let $R_0=r$ and use the following role inclusions for each
+direction $d$ and $0\le j<u$ (the base rules apply also for $u=0$).
+\[
+\begin{aligned}
+ r d,\ d r &\sqsubseteq M_0^d,\\
+ R_j R_j &\sqsubseteq R_{j+1},\\
+ M_j^d R_j,\ R_j M_j^d &\sqsubseteq M_{j+1}^d .
+\end{aligned}
+\]
+A comma on the left abbreviates two inclusions. The least expansion
+over base letters gives $2^j$ copies of $r$ for $R_j$ and all insertions
+of a single $d$ among them for $M_j^d$. This follows by splitting at
+the halfway point. Any model must include these paths. The roles occur
+in universal path tests, so extra edges cannot invalidate the extraction
+of a tiling. Conversely choose the exact relations in a tiling model.
+All chains have strictly smaller letters than their heads. Only the
+three simple base roles are counted. Both encodings are polynomial
+in the input, use a single name, and their role inclusions alone
+admit empty ordinary roles.
+
+\subsection{Checking the running times}\label{sec:machines}
+
+For clarity we describe the computational model used in the proofs.
+A number is a zero, then its binary digits from low to high with each
+digit preceded by a one, then a terminating zero. A pair is a one
+followed by its two component words. These codes are prefix-free.
+Resource bounds use the tree length of Section~\ref{sec:semantics},
+which lies between a quarter of the word length and the word length.
+The legal encodings form the promise of each problem. The optional
+promise of consistency is separate.
+
+A convenient proof language operates on these trees. Its primitives
+include binary arithmetic, composition, branching, mapping over a list,
+a bounded iteration and a size-limited fold over a syntax tree.
+Every program has a polynomial bound on time and output length.
+The formalization compiles these programs to finite control with
+three stacks, proving bounds for bit operations, list operations
+and tree traversals. Conversely it simulates any deterministic
+polynomial-time finite-stack transducer. Encode its finite transition
+table, iterate the configuration update over a polynomial clock
+and decode the result. Each stack grows by at most one symbol per step,
+so polynomial space for the iteration suffices. Thus the reductions
+cover polynomial-time pre- and postprocessing on these codes.
+
+For a nondeterministic upper bound a certificate has length at most
+$2^{p(L)}$ or $2^{2^{p(L)}}$ and a deterministic program checks it in
+time polynomial in the combined length. We require soundness even for
+overlong guesses. A finite controller guesses tree-building operations,
+then runs the checker. Every certificate has a construction with
+linearly many operations and polynomial work. Malformed constructions
+cannot produce false acceptance. Conversely Section~\ref{sec:grid}
+reduces each bounded machine language to ordinary class satisfiability
+at the same level, and the certificate construction just given applies
+to the resulting decision problem. The proofs thereby identify the
+two resource definitions without assuming a description-logic
+complexity theorem.
+
+The source machine in the lower bound can start on any binary word
+$w$, including the empty word. The reduction first encodes the bits as
+a list of tree length $1+2|w|$. It uses this length for the clock but
+writes the original bits on the initial row. A finite transducer
+performs this conversion and the reduction in polynomial time in
+$|w|$. Extra steps cannot turn a negative input into an accepting run.
+
+For succinct role hierarchies the automaton program can use a padding
+tree of singly exponential size. Its output is independent of that
+tree once the length reaches the proved threshold. The verifier checks
+the length before using the expansion. This accounts for construction
+time as well as output size, and prevents truncated computations
+from certifying an incorrect automaton.
+
+\subsection{Transferring hardness to the four questions}
+
+\begin{theorem}[Decision problems]\label{thm:hard}
+In the general regular case consistency and actual satisfiability
+are \NNEXP-complete, while subsumption and instance entailment are
+$\co\NNEXP$-complete. With polynomially constructible role automata,
+the corresponding bounds are \NEXP-completeness and
+$\co\NEXP$-completeness. The lower bounds use no data or modalities.
+For the latter lower bounds it suffices that the regime include
+the object inputs with no role axioms after normalization.
+All bounds except consistency itself continue to hold under a promise
+of consistent premises. The upper bounds for data use the capacity
+assumption.
+\end{theorem}
+\begin{proof}
+The upper bounds follow from Theorem~\ref{thm:upper}, taking complements
+for the two entailment questions. Use the class satisfiability
+inputs of Section~\ref{sec:grid}. The construction is modal-free.
+Every ordinary model yields a one-world cluster and each world of a
+modal model satisfies its global premises. When automata are required
+in the smaller regime we supply the trivial automata for an empty
+hierarchy.
+
+We can force the premises of the entailment tests to be consistent.
+Given one of these hard inputs with class $C$, class inclusions
+$E\sqsubseteq F$ and role laws $\RBox$, introduce fresh class names
+$G,H$. Retain $\RBox$, replace each inclusion by
+$G\sqcap E\sqsubseteq F$ and add
+\begin{equation}\label{eq:gate}
+   G\sqsubseteq\forall\Urole.G,\qquad
+   G\sqsubseteq\exists\Urole.(G\sqcap C),\qquad H\equiv\neg G.
+\end{equation}
+The empty interpretation of $G$ gives a model with all ordinary
+roles empty. In a world where $G$ is nonempty, it covers the domain,
+the original inclusions hold and $C$ has an instance. Conversely,
+given a model with a $C$-instance, interpret $G$ by the whole domain in
+a one-world cluster. Thus $G$ is satisfiable at the point exactly
+on positive instances. Requiring $G(a)$ at a fresh name transfers
+this lower bound to consistency. The original instance is positive
+exactly when
+$G\sqsubseteq H$ fails. It is positive also exactly when $H(a)$ is
+not entailed for a fresh name $a$. These are atomic queries over
+consistent premises. This proves the complementary lower bounds.
+\end{proof}
+
+\Needspace{7\baselineskip}
+\begin{corollary}[The named hierarchy]\label{cor:classify}
+Let $\mathcal C$ be \NNEXP{} or \NEXP{} in the respective regimes
+of Theorem~\ref{thm:hard}.
+Computing the explicit named class preorder is complete for
+$\FP^{\mathcal C}_{\parallel}$ under polynomial-time metric reductions,
+also on consistent inputs.
+\end{corollary}
+\begin{proof}
+The function class allows polynomial-time pre- and postprocessing of
+a polynomial list of nonadaptive queries to a $\mathcal C$ oracle.
+A metric reduction computes one input to the target function and
+recovers the required output in polynomial time from its answer and
+the original input. Collect every named class in the logical axioms,
+including nested occurrences and the defined class of each disjoint
+union. Remove duplicates in a fixed traversal order. Unused declared
+classes may be included by adding $A\sqsubseteq A$.
+
+For $k$ classes ask the $k^2$ non-subsumption questions in parallel
+and complement their answers to obtain the row-major matrix. On
+inconsistent inputs this is the all-ones matrix. The same construction
+works with a supplied list of class names.
+
+Conversely reduce each oracle question to an independent hard concept
+satisfiability input used above. Apply \eqref{eq:gate} to each, renaming
+all private symbols, including individuals and roles, apart. Combine
+the guarded ontologies into one. The universal role remains shared.
+Every model witnessing $G_i\not\sqsubseteq H_i$ yields a positive
+answer for input $i$. Conversely, take a witnessing model for $i$.
+For each $j\ne i$ make $G_j$ and its component's ordinary roles empty,
+set $H_j$ to the full domain and assign its individuals arbitrarily.
+Every other component is then satisfied. Different missing hierarchy
+pairs can have different countermodels. Thus one consistent ontology
+encodes the entire list of oracle answers, with no demand for a common
+model witnessing all positive inputs at once. Disjoint unions of the
+private role hierarchies preserve the relevant automaton bound.
+For the full hierarchy, look up both gate names in the collected
+list and read the corresponding matrix entry. This recovers the
+whole answer vector in polynomial time.
+\end{proof}
+
+
+\section{Implementation and proof boundary}\label{sec:implementation}
+
+The Prot\'eg\'e package offers two reasoner factories. Modal EL uses
+the Rust saturation algorithm for the \Sfour{} fragment in \cite{el}.
+Modal DL uses HermiT for ordinary local consistency. It applies
+Proposition~\ref{prop:direct} where possible. In the general case it
+prunes inconsistent partial assignments of the named bits and equalities.
+It requests unnamed types as needed and permits mutual support, as
+in Example~\ref{ex:prune}. With no modal expressions the only link
+between the actual facts and a separate subclass counterexample is
+the equality pattern of the rigid names. After checking consistency,
+the laws alone suffice for classification if there are no actual facts
+or at most one rigid name.
+
+\Needspace{9\baselineskip}
+\paragraph{Lean verification.}
+The development starts with a typed, decoded closure, using a common
+directory of literal and unary range denotations. It proves the
+results for the regularity and simplicity conditions of
+Section~\ref{sec:roles}. An explicit automaton input carries a
+correctness promise. For the general bound the development constructs
+the automata from the hierarchy. For the chain-free case it also
+constructs them, in polynomial time. The
+\href{\repo/blob/HEAD/formal-results/proof-map.md}{proof map}
+links the results below to their Lean sources \cite{repo}.
+
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Declaration within \term{ModalDL} & Verified statement\\
+\midrule
+\term{OWL.Access.ordinary} & Arbitrary S5 frames and all four tests\\
+\term{Direct.Surface.Emit.correct} & Counterpart translation and cost\\
+\term{Direct.classify}, \term{Shortcut.classify} & Independent local classification\\
+\term{DL.compile\_correct}, \term{cluster\_iff} & S5 semantics and finite support\\
+\term{OWL.Size.oracle} & Deletion, call count and query size\\
+\term{Demand.Terms.answer} & On-demand search and prefix pruning\\
+\term{Validation.check\_iff} & Checking the role conditions\\
+\term{OWL.Ask.reduction}, \term{OWL.reduce\_cost} & Simultaneous translation and cost\\
+\term{Results.capacity\_iff}, \term{Results.chainless\_iff} & Necessity and sufficiency in Proposition~\ref{prop:capacity}\\
+\term{Certificate.correct} & Bounded table in both directions\\
+\term{Verifier.upper}, \term{Regex.Emit.ordinary\_upper} & Ordinary nondeterministic upper bounds\\
+\term{Stack.reduces}, \term{Grid.reduction} & Machine and tiling lower bounds\\
+\term{Transducer.equivalent}, \term{Stack.within\_iff} & Machine characterizations\\
+\term{Stack.Binary.complete} & Reductions from arbitrary binary inputs\\
+\term{Results.objects}, \term{Results.chainless} & Object-only results in Table~\ref{tab:results}\\
+\term{Results.combined}, \term{Results.polynomial\_roles} & Results with the capacity hypothesis\\
+\term{Solver.dispatch\_correct} & Choice of direct or general procedure\\
+\term{Solver.verified\_objects}, \term{Solver.verified} & Checked queries and full classification\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The two local search proofs first use a correct ordinary oracle.
+Lean then proves existence of a finite certificate search implementing
+the oracle. This argument and the simultaneous translation give
+independent ways to use the ordinary result. No nonmodal complexity
+bound or tiling hardness theorem is assumed. The deterministic
+enumeration is a decidability witness and may be impractical.
+The same search handles the four questions and the named hierarchy.
+Failure of the role checks gives a separate result, even when the
+list of named classes is empty.
+
+The verification excludes document parsing, import resolution,
+validation against the external OWL specifications, and the code of
+the Java, Rust and HermiT implementations. It proves algorithms at the
+mathematical level. In particular, the nondeterministic bounds give no
+corresponding wall-clock guarantee for the plugin. The external
+undecidability result cited in Section~\ref{sec:roles} concerns a wider
+language and is independent of the proofs here.
+
+\paragraph{Replaying the proofs.}
+From the \term{formal-results} directory run the following commands
+with the pinned Lean toolchain.
+\begin{quote}\small
+\begin{verbatim}
+lake build
+lake env lean --trust=0 Audit.lean
+lake env lean --run Replay.lean
+\end{verbatim}
+\end{quote}
+The audit reports the axioms used by each listed result. The replay
+starts from the standard library, resubmits every safe, total project
+declaration to the kernel and checks its transitive dependencies.
+Only propositional extensionality, classical choice and quotient
+soundness are allowed.
+
+\Needspace{12\baselineskip}
+\paragraph{Reproducing the distinction.}
+With the package built, use the supplied ontology
+\term{examples/actual.omn}. Both reasoners answer the same
+Manchester query from Figure~\ref{fig:back}.
+\begin{quote}\small
+\begin{verbatim}
+./modalowl --el subclass examples/actual.omn Child \
+    'possible (Adult and possible Child)'        # false
+./modalowl --dl subclass examples/actual.omn Child \
+    'possible (Adult and possible Child)'        # true
+\end{verbatim}
+\end{quote}
+In Modal DL one can also ask for \term{necessary possible Child}
+at the named individual \term{p}. The assertion $\Child(p)$ and
+symmetry imply this membership even though $\Child(p)$ itself is
+contingent.
+
+Example~\ref{ex:prune} is supplied in \term{examples/successors.omn}.
+At $a$ the expression \term{r min 2 (necessary possible E)} is entailed,
+while \term{r min 2 E} is consistent and unforced. Adding
+\term{not \{a\} and} before \term{necessary} in the first filler exercises
+the general procedure and preserves the positive answer.
+
+\Needspace{12\baselineskip}
+\section{Conclusion}
+
+The key simplification in \Sfive{} is that an object's modal truth
+vector is constant wherever the object occurs. Once rigid names agree,
+a positive bit needs one suitable local witness. Copies of that witness
+supply the required identifiers without changing local counts. This
+separates modal support from ordinary role reasoning. In the combined
+complexity bounds it is the potential exponential growth of the role
+automata that separates the two regimes in Table~\ref{tab:results}.
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{4pt}
+\bibitem{el}
+\href{\repo/blob/HEAD/formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf}{\emph{Subsumption for
+OWL 2 EL with S4 Possibility and the Role of Property Ranges}}.
+Companion paper in the ModalOWL repository.
+
+\bibitem{syntax}
+B.~Motik, P.~F. Patel-Schneider and B.~Parsia, eds.
+\href{https://www.w3.org/TR/owl2-syntax/}{\emph{OWL 2 Web Ontology Language
+Structural Specification and Functional-Style Syntax}}, second edition.
+W3C Recommendation, 2012.
+
+\bibitem{direct}
+B.~Motik, P.~F. Patel-Schneider and B.~Cuenca Grau, eds.
+\href{https://www.w3.org/TR/owl2-direct-semantics/}{\emph{OWL 2 Web Ontology Language
+Direct Semantics}}, second edition. W3C Recommendation, 2012.
+
+\bibitem{profiles}
+B.~Motik, B.~Cuenca Grau, I.~Horrocks, Z.~Wu, A.~Fokoue and C.~Lutz, eds.
+\href{https://www.w3.org/TR/owl2-profiles/}{\emph{OWL 2 Web Ontology Language
+Profiles}}, second edition. W3C Recommendation, 2012.
+
+\bibitem{artale}
+A.~Artale, R.~Kontchakov, A.~Mazzullo and F.~Wolter.
+\href{https://arxiv.org/abs/2405.07656}{\emph{Non-Rigid Designators in
+Modal and Temporal Free Description Logics}}. Extended version,
+arXiv:2405.07656, 2024.
+
+\bibitem{hks}
+I.~Horrocks, O.~Kutz and U.~Sattler.
+\href{https://www.cs.ox.ac.uk/people/ian.horrocks/Publications/download/2006/HoKS06a.pdf}{The
+even more irresistible \DL}. In \emph{KR}, 2006.
+
+\bibitem{kazakov}
+Y.~Kazakov.
+\href{https://www.cs.ox.ac.uk/files/362/Kazakov_KR08_RIQ_SROIQ.pdf}{%
+$\mathcal{RIQ}$ and \DL{} are harder than $\mathcal{SHOIQ}$}.
+In \emph{KR}, 2008.
+
+\bibitem{km}
+R.~Hoehndorf.
+\href{https://arxiv.org/abs/2612.07506}{\emph{Building an OWL 2 DL reasoner
+with coding agents: development method and system description}}.
+Preprint, arXiv:2612.07506, 2026.
+
+\bibitem{ph}
+I.~Pratt-Hartmann.
+\href{https://www.cs.man.ac.uk/~ezolin/dl/bib/Complexity_of_the_two-variable_fragment_with_counting_quantifiers_\%28JoLLI_2005\%29.pdf}{Complexity
+of the two-variable fragment with counting quantifiers}.
+\emph{Journal of Logic, Language and Information} 14, 369--395, 2005.
+
+\bibitem{tobies}
+S.~Tobies.
+\href{https://arxiv.org/abs/1106.0239}{The complexity of reasoning with
+cardinality restrictions and nominals in expressive description logics}.
+\emph{Journal of Artificial Intelligence Research} 12, 199--217, 2000.
+
+\bibitem{repo}
+\href{\repo}{\emph{ModalOWL}}.
+Project repository with reasoners, example ontologies, integration tests,
+Lean sources and instructions for the axiom audit and kernel replay.
+\end{thebibliography}
+\end{document}

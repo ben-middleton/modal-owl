@@ -1,6 +1,6 @@
 # Actual assertions and necessary laws in ModalOWL
 
-ModalOWL evaluates an ontology at a world. Class and property assertions describe that world. A subclass axiom constrains every accessible world. The [paper](paper/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
+ModalOWL evaluates an ontology at a world. Class and property assertions describe that world. A subclass axiom constrains every accessible world. The [paper](papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
 
 ## Truth at a world
 
@@ -97,7 +97,7 @@ The last two answers use different worlds. Disjointness prevents `p` from being 
 
 ## Native implementation
 
-The [Rust implementation](../src/modal.rs) uses the direct variant in [section 4.5](paper/adding-a-possibility-operator-to-el.pdf#page=16). Actual assertions seed only the evaluation test. A necessary query with actual premises seeds a separate test at a reachable world with the candidate subclass. The tests share rigid names and propagate equalities. A possibility on a named object in the second test is also true at the first by transitivity. No other identity across this edge is required. The second point may be new. When $A$ is empty, one initial test suffices.
+The [Rust implementation](../src/modal.rs) uses the direct variant in [section 4.5](papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=16). Actual assertions seed only the evaluation test. A necessary query with actual premises seeds a separate test at a reachable world with the candidate subclass. The tests share rigid names and propagate equalities. A possibility on a named object in the second test is also true at the first by transitivity. No other identity across this edge is required. The second point may be new. When $A$ is empty, one initial test suffices.
 
 The [OWL adapter](../protege/src/main/java/org/modalowl/Compiler.java) emits `actual` for class assertions, positive has-value facts and private marker memberships. It emits `sub` for inclusions, including the guarded denials. The [native protocol](../src/protocol.rs) reserves IDs `0` and `1` for top and bottom. Successive `def` lines allocate concept IDs starting at `2`. This complete batch encodes the example with `p`, `Child` and `Adult` at IDs 2, 3 and 4.
 

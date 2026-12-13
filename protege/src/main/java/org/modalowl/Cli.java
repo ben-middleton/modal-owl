@@ -17,20 +17,23 @@ public final class Cli {
     }
 
     private static void run(String[] args) throws Exception {
+        boolean el = args.length > 0 && args[0].equals("--el");
+        if (el || args.length > 0 && args[0].equals("--dl")) args = Arrays.copyOfRange(args,1,args.length);
         String command = args.length == 0 ? "" : args[0];
         if (!(args.length == 4 && (command.equals("subclass") || command.equals("instance"))
                 || args.length == 3 && command.equals("satisfiable")
                 || args.length == 2 && (command.equals("classify") || command.equals("consistent"))))
-            throw new IllegalArgumentException("Usage: modalowl subclass FILE LHS RHS | instance FILE INDIVIDUAL CLASS"
+            throw new IllegalArgumentException("Usage: modalowl [--el | --dl] subclass FILE LHS RHS | instance FILE INDIVIDUAL CLASS"
                 + " | consistent FILE | satisfiable FILE CLASS | classify FILE");
         OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
-        ModalFormats.install(manager);
+        ModalOWL.install(manager);
         OWLOntology o;
         try { o = manager.loadOntologyFromOntologyDocument(new File(args[1])); }
         catch (OWLRuntimeException e) {
             throw new IllegalArgumentException("Cannot read " + args[1] + ".\nReason: " + e.getMessage(),e);
         }
-        ModalReasoner reasoner = new ModalReasoner(o,new SimpleConfiguration(),BufferingMode.BUFFERING);
+        ReasonerInfo.Factory factory = el ? new ElReasonerInfo.Factory() : new ReasonerInfo.Factory();
+        ClassReasonerBase reasoner = factory.create(o,new SimpleConfiguration(),BufferingMode.BUFFERING);
         try {
             if (command.equals("consistent")) {
                 System.out.println(reasoner.isConsistent());

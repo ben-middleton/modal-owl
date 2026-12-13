@@ -1,0 +1,27 @@
+Prefix: : <https://example.org/crew#>
+Ontology: <https://example.org/crew>
+
+ObjectProperty: :worksWith
+    Characteristics: Symmetric
+
+Class: :Pilot
+    DisjointWith: :Navigator
+
+Class: :Navigator
+
+Class: :Crew
+    EquivalentTo: :Pilot or :Navigator
+
+Class: :Qualified
+    EquivalentTo: necessary :Crew
+
+Class: :PilotPairMember
+    EquivalentTo: :Pilot and (:worksWith exactly 1 :Pilot)
+
+Individual: :sky
+    Types: :Navigator, :Qualified, possible :Pilot
+    Facts: :worksWith :lee
+    DifferentFrom: :lee
+
+Individual: :lee
+    Types: :Pilot

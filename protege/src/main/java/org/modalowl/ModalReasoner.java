@@ -1,244 +1,201 @@
 package org.modalowl;
 
-import java.io.*;
 import java.util.*;
-import java.util.function.Function;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.reasoner.*;
-import org.semanticweb.owlapi.util.Version;
 
-final class ModalReasoner extends ClassReasonerBase {
-    private final NativeEngine engine = new NativeEngine();
-    private Hierarchy cached;
+final class ModalReasoner extends PropertyReasoner {
+    private final LocalDl.Task task = new LocalDl.Task();
     private ActualTypes actual;
-    private Compiler compiled;
-    private List<OWLClass> names;
-    private Set<OWLNamedIndividual> individuals;
-    private Set<OWLEntity> signature;
-    private Boolean consistent;
+    private S5 base, query;
 
     ModalReasoner(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) { super(o,config,mode); }
-    public String getReasonerName() { return "Modal OWL"; }
-    public Version getReasonerVersion() { return new Version(0,5,0,0); }
-    public void interrupt() { engine.interrupt(); }
-    public void dispose() { interrupt(); super.dispose(); }
+    public String getReasonerName() { return ReasonerInfo.NAME; }
+    public void interrupt() { task.interrupt(); }
 
-    private void invalidate() {
-        cached = null;
+    @Override void clearEngine() {
+        clearProperties();
         actual = null;
-        compiled = null;
-        names = null;
-        individuals = null;
-        signature = null;
-        consistent = null;
-    }
-    public synchronized void flush() { super.flush(); invalidate(); }
-    protected synchronized void handleChanges(Set<OWLAxiom> added, Set<OWLAxiom> removed) { invalidate(); }
-
-    private void loadSignature() {
-        if (names == null) {
-            for (OWLOntology ontology : getRootOntology().getImportsClosure()) {
-                for (OWLImportsDeclaration declaration : ontology.getImportsDeclarations())
-                    if (ontology.getOWLOntologyManager().getImportedOntology(declaration) == null)
-                        throw new ReasonerInternalException("Unresolved import " + declaration.getIRI());
-            }
-            Set<OWLClass> classes = new TreeSet<>();
-            individuals = new TreeSet<>();
-            signature = new HashSet<>();
-            for (OWLAxiom axiom : getReasonerAxioms()) {
-                classes.addAll(axiom.getClassesInSignature());
-                individuals.addAll(axiom.getIndividualsInSignature());
-                signature.addAll(axiom.getSignature());
-            }
-            classes.add(getOWLDataFactory().getOWLThing());
-            classes.add(getOWLDataFactory().getOWLNothing());
-            names = new ArrayList<>(classes);
-        }
+        if (base != null) base.close();
+        if (query != null) query.close();
+        base = query = null;
     }
 
-    private Compiler prepare(Collection<OWLClassExpression> extra) {
-        engine.begin();
-        loadSignature();
-        if (getFreshEntityPolicy() == FreshEntityPolicy.DISALLOW) for (OWLClassExpression q : extra) {
-            for (OWLEntity e : q.getSignature())
-                if (!e.isBuiltIn() && !e.getIRI().equals(Compiler.MODAL_ROLE) && !signature.contains(e))
-                    throw new FreshEntitiesException(e);
+    private S5 prepare(OWLClassExpression... extra) {
+        task.begin(getTimeOut());
+        checkSignature(Arrays.asList(extra));
+        if (base == null) {
+            base = new S5(new Compiler(source,names),task);
+            actual = new ActualTypes(base,individuals,names);
         }
-        if (compiled != null && extra.stream().allMatch(compiled::contains)) return compiled;
+        if (Arrays.stream(extra).allMatch(base.compiler::contains)) return base;
+        if (query != null && Arrays.stream(extra).allMatch(query.compiler::contains)
+                && individuals.containsAll(query.compiler.names)) return query;
+        // Keep fresh names scoped to this request. The set of names affects
+        // both rigidity and the interpretation of OWL keys.
         Set<OWLClassExpression> terms = new LinkedHashSet<>(names);
-        terms.addAll(extra);
-        Compiler result = new Compiler(getReasonerAxioms(),terms);
-        // Fresh terms can introduce additional rigid individuals. Keep them
-        // scoped to this request instead of growing the base ontology.
-        if (terms.size() == names.size()) compiled = result;
-        return result;
+        Collections.addAll(terms,extra);
+        if (query != null) { query.close(); query = null; }
+        query = new S5(new Compiler(source,terms),task);
+        return query;
+    }
+
+    private S5 checked(OWLClassExpression... extra) {
+        S5 engine = prepare(extra);
+        if (consistent == null) consistent = base.consistent();
+        if (!consistent) throw new InconsistentOntologyException();
+        return engine;
+    }
+
+    @Override void checkQuery(OWLObject q) {
+        checked();
+        for (OWLEntity entity : q.getSignature()) {
+            if (entity.getIRI().equals(Compiler.MODAL_ROLE))
+                throw new IllegalArgumentException("Use possible or necessary in a class expression.");
+            if (getFreshEntityPolicy() == FreshEntityPolicy.DISALLOW && !entity.isBuiltIn() && !signature.contains(entity))
+                throw new FreshEntitiesException(entity);
+        }
+    }
+
+    @Override boolean impossible(OWLClassExpression witness, OWLAxiom... definitions) {
+        // Fresh probes in these queries are local symbols, never new names.
+        List<OWLAxiom> axioms = new ArrayList<>(source);
+        Collections.addAll(axioms,definitions);
+        OWLClass bottom = getOWLDataFactory().getOWLNothing();
+        try (S5 test = new S5(new Compiler(axioms,List.of(witness,bottom)),task)) {
+            return test.subclass(witness,bottom);
+        }
     }
 
     synchronized Hierarchy hierarchy(OWLClassExpression term) {
-        if (cached == null || !cached.contains(term)) {
-            Compiler c = prepare(Collections.singleton(term));
-            List<OWLClassExpression> terms = new ArrayList<>(names);
-            if (!terms.contains(term)) terms.add(term);
-            int[] ids = terms.stream().mapToInt(c::expr).toArray();
-            StringBuilder request = new StringBuilder(c.program).append("classify");
-            for (int id : ids) request.append(' ').append(id);
-            request.append('\n');
-            ReasonerProgressMonitor monitor = getReasonerConfiguration().getProgressMonitor();
-            monitor.reasonerTaskStarted("Classifying Modal OWL");
-            try {
-                cached = engine.evaluate(request.toString(),getTimeOut(),
-                    input -> new Hierarchy(terms,names,ids,input));
-                consistent = !cached.le(getOWLDataFactory().getOWLThing(),getOWLDataFactory().getOWLNothing());
-            } finally { monitor.reasonerTaskStopped(); }
-        }
-        if (!consistent) throw new InconsistentOntologyException();
-        return cached;
-    }
-
-    private static boolean answer(BufferedReader reader) throws IOException {
-        String line = reader.readLine();
-        if ("true".equals(line)) return true;
-        if ("false".equals(line)) return false;
-        throw new ReasonerInternalException("Invalid native answer: " + line);
-    }
-
-    private <T> T checked(Compiler c, String queries, NativeEngine.ResultReader<T> read) {
-        return engine.evaluate(c.program + "consistent\n" + queries,getTimeOut(),reader -> {
-            consistent = answer(reader);
-            if (!consistent) throw new InconsistentOntologyException();
-            return read.read(reader);
-        });
-    }
-
-    // A class assertion must never be answered from the necessary hierarchy,
-    // even when the singleton and class both occur in the cached signature.
-    private synchronized boolean test(Collection<? extends OWLAxiom> axioms) {
-        Set<OWLClassExpression> extra = new LinkedHashSet<>();
-        List<Function<Compiler,String>> pending = new ArrayList<>();
-        BitSet expectFalse = new BitSet();
-        OWLDataFactory df = getOWLDataFactory();
-        for (OWLAxiom axiom : axioms) {
-            if (axiom instanceof OWLPropertyAssertionAxiom) {
-                OWLPropertyAssertionAxiom<?,?> fact = (OWLPropertyAssertionAxiom<?,?>)axiom;
-                OWLClassExpression value = Compiler.value(df,fact);
-                if (Compiler.negative(fact)) {
-                    // An absent edge is entailed only if adding it here is impossible.
-                    OWLClassExpression edge = df.getOWLObjectIntersectionOf(df.getOWLObjectOneOf(fact.getSubject()),value);
-                    extra.add(edge);
-                    expectFalse.set(pending.size());
-                    pending.add(c -> "satisfiable " + c.expr(edge));
-                    continue;
-                }
-                axiom = df.getOWLClassAssertionAxiom(value,fact.getSubject());
-            }
-            if (axiom instanceof OWLClassAssertionAxiom) {
-                OWLClassAssertionAxiom fact = (OWLClassAssertionAxiom)axiom;
-                OWLIndividual a = fact.getIndividual();
-                OWLClassExpression type = fact.getClassExpression();
-                if (actual != null && a.isNamed() && individuals.contains(a.asOWLNamedIndividual()) && actual.knows(type)) {
-                    if (!actual.includes(a.asOWLNamedIndividual(),type)) return false;
-                    continue;
-                }
-                extra.add(getOWLDataFactory().getOWLObjectOneOf(a));
-                extra.add(type);
-                pending.add(c -> "instance " + c.nominal(a) + " " + c.expr(type));
-            } else if (axiom instanceof OWLSubClassOfAxiom) {
-                OWLSubClassOfAxiom sub = (OWLSubClassOfAxiom)axiom;
-                OWLClassExpression a = sub.getSubClass(), b = sub.getSuperClass();
-                if (cached != null && cached.contains(a) && cached.contains(b)) {
-                    if (!consistent) throw new InconsistentOntologyException();
-                    if (!cached.le(a,b)) return false;
-                    continue;
-                }
-                extra.add(a);
-                extra.add(b);
-                pending.add(c -> "query " + c.expr(a) + " " + c.expr(b));
-            } else throw new UnsupportedEntailmentTypeException(axiom);
-        }
-        if (pending.isEmpty()) return true;
-        Compiler c = prepare(extra);
-        StringBuilder questions = new StringBuilder();
-        for (Function<Compiler,String> q : pending) questions.append(q.apply(c)).append('\n');
-        return checked(c,questions.toString(),reader -> {
-            boolean result = true;
-            for (int i = 0; i < pending.size(); i++) result &= answer(reader) != expectFalse.get(i);
+        if (cached != null && cached.contains(term)) return cached;
+        S5 engine = checked(term);
+        List<OWLClassExpression> terms = new ArrayList<>(names);
+        if (!terms.contains(term)) terms.add(term);
+        monitor().reasonerTaskStarted("Classifying " + getReasonerName());
+        try {
+            Hierarchy result = new Hierarchy(terms,names,engine,monitor());
+            if (individuals.containsAll(engine.compiler.names)) cached = result;
             return result;
-        });
+        } finally { monitor().reasonerTaskStopped(); }
     }
 
     public synchronized boolean isConsistent() {
-        if (consistent == null) {
-            Compiler c = prepare(Collections.emptySet());
-            consistent = engine.evaluate(c.program + "consistent\n",getTimeOut(),ModalReasoner::answer);
-        }
+        if (consistent == null) consistent = prepare().consistent();
         return consistent;
     }
 
     public synchronized boolean isSatisfiable(OWLClassExpression term) {
-        Compiler c = prepare(Collections.singleton(term));
-        return checked(c,"satisfiable " + c.expr(term) + "\n",ModalReasoner::answer);
+        return checked(term).satisfiable(term);
     }
 
-    // Fresh individuals and expressions are scoped to the request. Reuse the
-    // rows for the ontology's own signature until the reasoner is flushed.
-    private ActualTypes types(OWLClassExpression term, OWLNamedIndividual subject) {
+    private ActualTypes types(OWLClassExpression term, OWLNamedIndividual a) {
         loadSignature();
-        boolean fresh = subject != null && !individuals.contains(subject);
-        if (!fresh && actual != null && actual.knows(term)) return actual;
-        Set<OWLNamedIndividual> subjects = fresh ? new LinkedHashSet<>(individuals) : individuals;
-        Set<OWLClassExpression> extra = new LinkedHashSet<>();
-        extra.add(term);
-        if (fresh) {
-            subjects.add(subject);
-            extra.add(getOWLDataFactory().getOWLObjectOneOf(subject));
-        }
-        Compiler c = prepare(extra);
-        StringBuilder request = new StringBuilder();
-        for (OWLNamedIndividual a : subjects) request.append("types ").append(c.nominal(a)).append('\n');
-        ActualTypes result = checked(c,request.toString(),in -> new ActualTypes(c,subjects,names,in));
-        if (c == compiled) actual = result;
-        return result;
+        S5 engine = a == null || individuals.contains(a) ? checked(term)
+            : checked(term,getOWLDataFactory().getOWLObjectOneOf(a));
+        return engine == base ? actual : new ActualTypes(engine,individuals,names);
     }
 
     public synchronized NodeSet<OWLClass> getTypes(OWLNamedIndividual a, boolean direct) {
         OWLClass top = getOWLDataFactory().getOWLThing();
-        ActualTypes assertions = types(top,a);
-        return hierarchy(top).types(assertions.types(a),direct);
+        Set<OWLClass> classes = types(top,a).types(a);
+        return hierarchy(top).types(classes,direct);
     }
 
     public synchronized NodeSet<OWLNamedIndividual> getInstances(OWLClassExpression term, boolean direct) {
-        ActualTypes assertions = types(term,null);
         Set<OWLClass> stricter = direct ? getSubClasses(term,false).getFlattened() : Collections.emptySet();
-        return assertions.instances(term,stricter,getIndividualNodeSetPolicy());
+        return types(term,null).instances(term,stricter,getIndividualNodeSetPolicy());
     }
 
     public synchronized Node<OWLNamedIndividual> getSameIndividuals(OWLNamedIndividual a) {
         return types(getOWLDataFactory().getOWLThing(),a).same(a);
     }
+
     public synchronized void precomputeInferences(InferenceType... requests) {
         List<InferenceType> wanted = Arrays.asList(requests);
-        OWLClass top = getOWLDataFactory().getOWLThing();
-        if (wanted.contains(InferenceType.CLASS_HIERARCHY)) hierarchy(top);
-        if (wanted.contains(InferenceType.CLASS_ASSERTIONS)) types(top,null);
+        if (wanted.contains(InferenceType.CLASS_HIERARCHY)) hierarchy(getOWLDataFactory().getOWLThing());
+        if (wanted.contains(InferenceType.CLASS_ASSERTIONS)) {
+            checked();
+            monitor().reasonerTaskStarted("Checking actual class assertions");
+            try { actual.precompute(monitor()); }
+            finally { monitor().reasonerTaskStopped(); }
+        }
     }
+
     public synchronized boolean isPrecomputed(InferenceType t) {
         return t == InferenceType.CLASS_HIERARCHY && cached != null
-            || t == InferenceType.CLASS_ASSERTIONS && actual != null;
+            || t == InferenceType.CLASS_ASSERTIONS && actual != null && actual.isComplete();
     }
-    public Set<InferenceType> getPrecomputableInferenceTypes() {
-        return EnumSet.of(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
-    }
+
     public boolean isEntailmentCheckingSupported(AxiomType<?> t) {
-        return t.equals(AxiomType.SUBCLASS_OF) || t.equals(AxiomType.CLASS_ASSERTION)
-            || t.equals(AxiomType.OBJECT_PROPERTY_ASSERTION) || t.equals(AxiomType.DATA_PROPERTY_ASSERTION)
-            || t.equals(AxiomType.NEGATIVE_OBJECT_PROPERTY_ASSERTION) || t.equals(AxiomType.NEGATIVE_DATA_PROPERTY_ASSERTION);
+        return supportsProperty(t) || t.equals(AxiomType.SUBCLASS_OF) || t.equals(AxiomType.DISJOINT_UNION)
+            || t.equals(AxiomType.HAS_KEY) || t.equals(AxiomType.DATATYPE_DEFINITION)
+            || OWLSubClassOfAxiomShortCut.class.isAssignableFrom(t.getActualClass())
+            || OWLSubClassOfAxiomSetShortCut.class.isAssignableFrom(t.getActualClass());
     }
-    public boolean isEntailed(OWLAxiom a) { return test(Collections.singleton(a)); }
-    public boolean isEntailed(Set<? extends OWLAxiom> axioms) { return axioms.isEmpty() || test(axioms); }
-    public Node<OWLClass> getEquivalentClasses(OWLClassExpression c) { return hierarchy(c).equivalents(c); }
-    public NodeSet<OWLClass> getSubClasses(OWLClassExpression c, boolean direct) { return hierarchy(c).relatives(c,true,direct); }
-    public NodeSet<OWLClass> getSuperClasses(OWLClassExpression c, boolean direct) { return hierarchy(c).relatives(c,false,direct); }
-    public Node<OWLClass> getTopClassNode() { return getEquivalentClasses(getOWLDataFactory().getOWLThing()); }
-    public Node<OWLClass> getBottomClassNode() { return getEquivalentClasses(getOWLDataFactory().getOWLNothing()); }
-    public Node<OWLClass> getUnsatisfiableClasses() { return getBottomClassNode(); }
+
+    public synchronized boolean isEntailed(OWLAxiom a) {
+        a = a.getAxiomWithoutAnnotations();
+        if (!a.getAnonymousIndividuals().isEmpty()) return isEntailed(Collections.singleton(a));
+        if (a instanceof OWLClassAssertionAxiom || a instanceof OWLPropertyAssertionAxiom) {
+            OWLSubClassOfAxiom sub = ((OWLSubClassOfAxiomShortCut)a).asOWLSubClassOfAxiom();
+            OWLNamedIndividual subject = (a instanceof OWLClassAssertionAxiom
+                ? ((OWLClassAssertionAxiom)a).getIndividual() : ((OWLPropertyAssertionAxiom<?,?>)a).getSubject())
+                .asOWLNamedIndividual();
+            OWLClassExpression term = sub.getSuperClass();
+            return types(term,subject).includes(subject,term);
+        }
+        if (a instanceof OWLSubClassOfAxiom) {
+            OWLSubClassOfAxiom sub = (OWLSubClassOfAxiom)a;
+            OWLClassExpression left = sub.getSubClass(), right = sub.getSuperClass();
+            if (cached != null && cached.contains(left) && cached.contains(right)) return cached.le(left,right);
+            return checked(left,right).subclass(left,right);
+        }
+        if (a instanceof OWLDisjointUnionAxiom) {
+            OWLDisjointUnionAxiom union = (OWLDisjointUnionAxiom)a;
+            return isEntailed(union.getOWLEquivalentClassesAxiom()) && isEntailed(union.getOWLDisjointClassesAxiom());
+        }
+        if (a instanceof OWLHasKeyAxiom) {
+            OWLHasKeyAxiom key = (OWLHasKeyAxiom)a;
+            for (OWLPropertyExpression p : key.getPropertyExpressions()) {
+                checkQuery(p);
+                if (p.isOWLTopDataProperty())
+                    throw ProfileViolation.invalid(a,"owl:topDataProperty is allowed only as a superproperty.");
+            }
+            return checked(key.getClassExpression()).key(key);
+        }
+        if (a instanceof OWLDatatypeDefinitionAxiom) {
+            checkQuery(a);
+            OWLDataFactory df = getOWLDataFactory();
+            OWLDatatypeDefinitionAxiom def = (OWLDatatypeDefinitionAxiom)a;
+            OWLDataRange d = def.getDatatype(), range = def.getDataRange();
+            OWLDataRange difference = df.getOWLDataUnionOf(
+                df.getOWLDataIntersectionOf(d,df.getOWLDataComplementOf(range)),
+                df.getOWLDataIntersectionOf(range,df.getOWLDataComplementOf(d)));
+            OWLDataProperty probe = df.getOWLDataProperty(IRI.create("urn:modalowl:probe:" + UUID.randomUUID()));
+            return impossible(df.getOWLDataSomeValuesFrom(probe,difference));
+        }
+        if (a instanceof OWLReflexiveObjectPropertyAxiom) return propertyEntailed(a);
+        if (a instanceof OWLSubClassOfAxiomShortCut)
+            return isEntailed(((OWLSubClassOfAxiomShortCut)a).asOWLSubClassOfAxiom());
+        if (a instanceof OWLSubClassOfAxiomSetShortCut)
+            return isEntailed(((OWLSubClassOfAxiomSetShortCut)a).asOWLSubClassOfAxioms());
+        if (supportsProperty(a.getAxiomType())) return propertyEntailed(a);
+        throw new UnsupportedEntailmentTypeException(a);
+    }
+
+    public synchronized boolean isEntailed(Set<? extends OWLAxiom> axioms) {
+        Set<OWLAxiom> anonymous = new LinkedHashSet<>();
+        for (OWLAxiom a : axioms) {
+            OWLAxiom bare = a.getAxiomWithoutAnnotations();
+            if (!bare.getAnonymousIndividuals().isEmpty()) anonymous.add(bare);
+            else if (!isEntailed(bare)) return false;
+        }
+        for (OWLClassExpression c : AnonymousAssertions.rollUp(anonymous)) {
+            OWLClassExpression exists = getOWLDataFactory().getOWLObjectSomeValuesFrom(
+                getOWLDataFactory().getOWLTopObjectProperty(),c);
+            if (isSatisfiable(Compiler.not(exists))) return false;
+        }
+        return true;
+    }
 }

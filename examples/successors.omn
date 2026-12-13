@@ -1,0 +1,21 @@
+Prefix: : <https://example.org/successors#>
+Prefix: owl: <http://www.w3.org/2002/07/owl#>
+Ontology: <https://example.org/successors>
+
+ObjectProperty: :r
+
+Class: :A
+    DisjointWith: :E
+    SubClassOf: possible :E
+
+Class: :E
+    SubClassOf: possible :A
+
+Class: :C
+    SubClassOf: possible :Z
+
+Class: :Z
+    SubClassOf: owl:Nothing
+
+Individual: :a
+    Types: :r min 2 (:A and not {:a})

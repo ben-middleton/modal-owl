@@ -8,7 +8,7 @@ import org.semanticweb.owlapi.model.*;
 
 /** Finite exact-type partition from ModalEL.Logic. The OWL datatype library
  * decodes concrete literals; anonymous witnesses use a mask and an optional singleton. */
-final class Datatypes {
+final class ElDatatypes {
     static final String XSD = "http://www.w3.org/2001/XMLSchema#";
     static final String RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
     static final String OWL = "http://www.w3.org/2002/07/owl#";
@@ -36,7 +36,7 @@ final class Datatypes {
     private final Set<OWLDataRange> busy = new HashSet<>();
     private final Map<String,ValueSpaceSubset> spaces = new HashMap<>();
 
-    Datatypes() {
+    ElDatatypes() {
         int bit = 1;
         for (String[] family : FAMILIES) {
             int mask = 0;
@@ -51,7 +51,7 @@ final class Datatypes {
 
     void define(OWLDatatypeDefinitionAxiom a) {
         if (definitions.putIfAbsent(a.getDatatype(),a.getDataRange()) != null)
-            throw ProfileViolation.invalid(a,"This datatype has multiple definitions."
+            throw ProfileViolation.elInvalid(a,"This datatype has multiple definitions."
                 + "\nSuggestion: Keep one definition for this datatype across the ontology and its imports.");
     }
 

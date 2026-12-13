@@ -12,29 +12,58 @@ import org.semanticweb.owlapi.util.ShortFormProvider;
  * annotation strings retain their original spelling, escapes and whitespace. */
 final class Manchester {
     private static final Pattern TOKENS = Pattern.compile(
-        "#[^\r\n]*|<[^>]*>|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
+        "#[^\r\n]*|<[^\\s<>]*>|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
     static final String ROLE = "<" + Compiler.MODAL_ROLE + ">";
+    static final Set<String> MODAL = Set.of("possible","necessary");
+    private static final Set<String> QUANTIFIERS = Set.of("some","value","only");
+    private static final Set<String> COUNTS = Set.of("min","max","exactly");
+    private static final Set<String> ENDS = Set.of(")","]","}",",","and","or","SubClassOf","EquivalentTo","DisjointWith");
 
-    // The OWLAPI 4 Manchester writer skips every anonymous subclass. Use its
-    // SuperClassOf section when possible. When both sides are anonymous the
-    // frame header itself must contain a class expression.
-    static String generalInclusions(OWLOntology o, OWLDocumentFormat format) {
+    static String quoted(String name) { return MODAL.contains(name) ? "'" + name + "'" : name; }
+
+    private static String annotations(OWLAxiom ax, ShortFormProvider names) {
+        if (!ax.isAnnotated()) return "";
+        StringJoiner result = new StringJoiner(", ","Annotations: ","\n        ");
+        for (OWLAnnotation annotation : ax.getAnnotations()) result.add(render(annotation,names));
+        return result.toString();
+    }
+
+    private static String frame(OWLClassExpression subject, ShortFormProvider names) {
+        String text = render(subject,names);
+        return subject instanceof OWLObjectOneOf ? text : "(" + text + ")";
+    }
+
+    // OWLAPI 4 writes named class frames and n-ary axioms. Supply the
+    // remaining laws with no named class to host their frame.
+    static String generalAxioms(OWLOntology o, OWLDocumentFormat format) {
         ShortFormProvider names = new ManchesterOWLSyntaxPrefixNameShortFormProvider(format);
         StringBuilder out = new StringBuilder();
         for (OWLSubClassOfAxiom ax : new TreeSet<>(o.getAxioms(AxiomType.SUBCLASS_OF))) {
             if (!ax.getSubClass().isAnonymous()) continue;
             boolean reverse = !ax.getSuperClass().isAnonymous();
-            String left = render(ax.getSubClass(),names);
+            String left = frame(ax.getSubClass(),names);
             String right = render(ax.getSuperClass(),names);
-            if (!(ax.getSubClass() instanceof OWLObjectOneOf)) left = "(" + left + ")";
             out.append("\nClass: ").append(reverse ? right : left)
-                .append(reverse ? "\n    SuperClassOf: " : "\n    SubClassOf: ");
-            if (ax.isAnnotated()) {
-                StringJoiner annotations = new StringJoiner(", ","Annotations: ","\n        ");
-                for (OWLAnnotation annotation : ax.getAnnotations()) annotations.add(render(annotation,names));
-                out.append(annotations);
-            }
-            out.append(reverse ? left : right).append('\n');
+                .append(reverse ? "\n    SuperClassOf: " : "\n    SubClassOf: ")
+                .append(annotations(ax,names)).append(reverse ? left : right).append('\n');
+        }
+        for (OWLClassAxiom ax : new TreeSet<>(o.getGeneralClassAxioms())) {
+            if (!(ax instanceof OWLNaryClassAxiom)) continue;
+            Set<OWLClassExpression> classes = ((OWLNaryClassAxiom)ax).getClassExpressions();
+            if (classes.size() != 2 || !classes.stream().allMatch(OWLClassExpression::isAnonymous)) continue;
+            out.append(ax instanceof OWLEquivalentClassesAxiom ? "\nEquivalentClasses: " : "\nDisjointClasses: ")
+                .append(annotations(ax,names));
+            StringJoiner operands = new StringJoiner(", ");
+            for (OWLClassExpression c : classes) operands.add(render(c,names));
+            out.append(operands).append('\n');
+        }
+        for (OWLHasKeyAxiom key : new TreeSet<>(o.getAxioms(AxiomType.HAS_KEY))) {
+            if (!key.getClassExpression().isAnonymous()) continue;
+            out.append("\nClass: ").append(frame(key.getClassExpression(),names))
+                .append("\n    HasKey: ").append(annotations(key,names));
+            StringJoiner properties = new StringJoiner(", ");
+            for (OWLPropertyExpression p : key.getPropertyExpressions()) properties.add(render(p,names));
+            out.append(properties).append('\n');
         }
         return out.toString();
     }
@@ -68,15 +97,19 @@ final class Manchester {
             OWLClass temp = df.getOWLClass(id);
             Set<OWLEquivalentClassesAxiom> defs = o.getEquivalentClassesAxioms(temp);
             Set<OWLSubClassOfAxiom> axioms = o.getSubClassAxiomsForSubClass(temp);
+            Set<OWLHasKeyAxiom> keys = o.getHasKeyAxioms(temp);
             Set<OWLAxiom> remove = new HashSet<>(o.getDeclarationAxioms(temp));
             remove.addAll(defs);
             remove.addAll(axioms);
-            if (defs.size() != 1 || axioms.isEmpty() || !remove.containsAll(o.getReferencingAxioms(temp)))
-                throw new OWLRuntimeException("An anonymous class frame requires a SubClassOf section.");
+            remove.addAll(keys);
+            if (defs.size() != 1 || (axioms.isEmpty() && keys.isEmpty()) || !remove.containsAll(o.getReferencingAxioms(temp)))
+                throw new OWLRuntimeException("An anonymous class frame requires a SubClassOf or HasKey section.");
             OWLClassExpression lhs = defs.iterator().next().getClassExpressionsMinus(temp).iterator().next();
             m.removeAxioms(o,remove);
             for (OWLSubClassOfAxiom ax : axioms)
                 m.addAxiom(o,df.getOWLSubClassOfAxiom(lhs,ax.getSuperClass(),ax.getAnnotations()));
+            for (OWLHasKeyAxiom key : keys)
+                m.addAxiom(o,df.getOWLHasKeyAxiom(lhs,key.getPropertyExpressions(),key.getAnnotations()));
         }
     }
 
@@ -85,13 +118,15 @@ final class Manchester {
         StringWriter out = new StringWriter();
         object.accept(new ManchesterOWLSyntaxObjectRenderer(out,names) {
             @Override public void visit(OWLObjectSomeValuesFrom e) {
-                OWLObjectPropertyExpression p = e.getProperty();
-                if (p.isAnonymous() || !p.asOWLObjectProperty().getIRI().equals(Compiler.MODAL_ROLE)) {
-                    super.visit(e);
-                    return;
-                }
-                write("possible ");
-                OWLClassExpression operand = e.getFiller();
+                if (Compiler.modal(e.getProperty())) unary("possible ",e.getFiller());
+                else super.visit(e);
+            }
+            @Override public void visit(OWLObjectAllValuesFrom e) {
+                if (Compiler.modal(e.getProperty())) unary("necessary ",e.getFiller());
+                else super.visit(e);
+            }
+            private void unary(String keyword, OWLClassExpression operand) {
+                write(keyword);
                 if (operand.isAnonymous()) write('(');
                 operand.accept(this);
                 if (operand.isAnonymous()) write(')');
@@ -133,7 +168,8 @@ final class Manchester {
     static String read(String text) { return translate(text).text; }
 
     static Translation translate(String text) {
-        if (!text.contains("possible")) return new Translation(text,Collections.emptyList());
+        if (!text.contains("possible") && !text.contains("necessary"))
+            return new Translation(text,Collections.emptyList());
         List<String> words = new ArrayList<>();
         List<Integer> starts = new ArrayList<>(), stops = new ArrayList<>();
         Matcher tokens = TOKENS.matcher(text);
@@ -151,15 +187,20 @@ final class Manchester {
         for (int i = n-1; i >= 0; i--) {
             String w = words.get(i);
             end[i] = i;
-            if (w.equals(")") || w.equals("}")) brackets.push(i);
-            else if (w.equals("(") || w.equals("{")) {
+            if (w.equals(")") || w.equals("}") || w.equals("]")) brackets.push(i);
+            else if (w.equals("(") || w.equals("{") || w.equals("[")) {
                 if (!brackets.isEmpty()) end[i] = brackets.pop();
-            } else if (w.equals("possible")) {
-                if (i+1 == n) throw new IllegalArgumentException("Missing operand after possible");
+            } else if (MODAL.contains(w)) {
+                if (i+1 == n || endsOperand(words.get(i+1)))
+                    throw new IllegalArgumentException("Missing operand after " + w);
                 end[i] = end[i+1];
                 closing[end[i]]++;
-            } else if (i+2 < n && Arrays.asList("some","value","only").contains(words.get(i+1))) {
+            } else if (i+1 < n && (w.equals("not") || w.equals("inverse") || words.get(i+1).equals("["))) {
+                end[i] = end[i+1];
+            } else if (i+2 < n && QUANTIFIERS.contains(words.get(i+1))) {
                 end[i] = end[i+2];
+            } else if (i+2 < n && COUNTS.contains(words.get(i+1))) {
+                end[i] = i+3 < n && !endsOperand(words.get(i+3)) ? end[i+3] : i+2;
             } else if (i+1 < n && words.get(i+1).equalsIgnoreCase("Self")) {
                 end[i] = i+1;
             } else if (i+1 < n && (words.get(i+1).startsWith("@") || words.get(i+1).startsWith("^^"))) {
@@ -172,9 +213,9 @@ final class Manchester {
         int pos = 0;
         for (int i = 0; i < n; i++) {
             out.append(text,pos,starts.get(i));
-            if (words.get(i).equals("possible")) {
+            if (MODAL.contains(words.get(i))) {
                 int start = out.length();
-                out.append("(" + ROLE + " some (");
+                out.append('(').append(ROLE).append(words.get(i).equals("possible") ? " some (" : " only (");
                 edits.add(new Edit(start,out.length(),starts.get(i),stops.get(i)));
             } else out.append(words.get(i));
             if (closing[i] > 0) {
@@ -185,6 +226,10 @@ final class Manchester {
             pos = stops.get(i);
         }
         return new Translation(out.append(text,pos,text.length()).toString(),edits);
+    }
+
+    private static boolean endsOperand(String token) {
+        return ENDS.contains(token) || token.endsWith(":");
     }
 
     static String write(String text, Set<String> roleNames) {
@@ -202,8 +247,8 @@ final class Manchester {
             if (i > 0 && tokens.get(i-1).equals("ObjectProperty:")) {
                 out.append(text,pos,spans.get(i-1)[0]);
                 pos = spans.get(i)[1];
-            } else if (i+1 < tokens.size() && tokens.get(i+1).equals("some")) {
-                out.append(text,pos,spans.get(i)[0]).append("possible");
+            } else if (i+1 < tokens.size() && Set.of("some","only").contains(tokens.get(i+1))) {
+                out.append(text,pos,spans.get(i)[0]).append(tokens.get(i+1).equals("some") ? "possible" : "necessary");
                 pos = spans.get(++i)[1];
             }
         }

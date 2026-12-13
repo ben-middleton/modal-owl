@@ -33,7 +33,7 @@ final class ModalCheckerFactory implements OWLExpressionCheckerFactory {
                 try { translation = Manchester.translate(text); }
                 catch (IllegalArgumentException e) {
                     throw new OWLExpressionParserException(e.getMessage(),text.length(),text.length(),
-                        true,false,false,false,false,false,Collections.singleton("possible"));
+                        true,false,false,false,false,false,Manchester.MODAL);
                 }
                 if (!translation.changed()) return ordinary.createObject(text);
                 OWLDataFactory df = model.getOWLDataFactory();

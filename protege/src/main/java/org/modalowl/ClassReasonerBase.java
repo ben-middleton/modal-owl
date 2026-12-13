@@ -1,15 +1,92 @@
 package org.modalowl;
 
-import java.util.Set;
+import java.util.*;
+import org.semanticweb.owlapi.util.Version;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.reasoner.*;
 import org.semanticweb.owlapi.reasoner.impl.OWLReasonerBase;
 
-/** The public OWLAPI covers several services beyond class classification. */
+/** Shared OWLAPI snapshot, change handling and hierarchy access. The EL
+ * engine provides class and instance services. DL adds property services. */
 abstract class ClassReasonerBase extends OWLReasonerBase {
-    ClassReasonerBase(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) { super(o,config,mode); }
+    Hierarchy cached;
+    List<OWLClass> names;
+    Set<OWLNamedIndividual> individuals;
+    Set<OWLEntity> signature;
+    Boolean consistent;
+    Collection<OWLAxiom> source;
+
+    ClassReasonerBase(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) {
+        super(o,config,mode);
+        source = AnonymousAssertions.separate(o,getReasonerAxioms());
+    }
+
+    public Version getReasonerVersion() { return new Version(1,1,0,0); }
+    public void dispose() { interrupt(); synchronized (this) { invalidate(); super.dispose(); } }
+
+    abstract void clearEngine();
+    abstract Hierarchy hierarchy(OWLClassExpression term);
+
+    private void invalidate() {
+        clearEngine();
+        cached = null;
+        names = null;
+        individuals = null;
+        signature = null;
+        consistent = null;
+    }
+    public synchronized void flush() {
+        super.flush();
+        invalidate();
+        source = AnonymousAssertions.separate(getRootOntology(),getReasonerAxioms());
+    }
+    protected synchronized void handleChanges(Set<OWLAxiom> added, Set<OWLAxiom> removed) { invalidate(); }
+
+    final void loadSignature() {
+        if (names == null) {
+            for (OWLOntology ontology : getRootOntology().getImportsClosure()) {
+                for (OWLImportsDeclaration declaration : ontology.getImportsDeclarations())
+                    if (ontology.getOWLOntologyManager().getImportedOntology(declaration) == null)
+                        throw new ReasonerInternalException("Unresolved import " + declaration.getIRI());
+            }
+            Set<OWLClass> classes = new TreeSet<>();
+            individuals = new TreeSet<>();
+            signature = new HashSet<>();
+            for (OWLAxiom axiom : source) {
+                classes.addAll(axiom.getClassesInSignature());
+                individuals.addAll(axiom.getIndividualsInSignature());
+                signature.addAll(axiom.getSignature());
+            }
+            classes.add(getOWLDataFactory().getOWLThing());
+            classes.add(getOWLDataFactory().getOWLNothing());
+            names = new ArrayList<>(classes);
+        }
+    }
+
+    final void checkSignature(Collection<OWLClassExpression> extra) {
+        loadSignature();
+        if (getFreshEntityPolicy() == FreshEntityPolicy.DISALLOW) for (OWLClassExpression q : extra) {
+            for (OWLEntity e : q.getSignature())
+                if (!e.isBuiltIn() && !e.getIRI().equals(Compiler.MODAL_ROLE) && !signature.contains(e))
+                    throw new FreshEntitiesException(e);
+        }
+    }
+
+    final ReasonerProgressMonitor monitor() { return getReasonerConfiguration().getProgressMonitor(); }
+
+    public Set<InferenceType> getPrecomputableInferenceTypes() {
+        return EnumSet.of(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
+    }
+
+    public Node<OWLClass> getEquivalentClasses(OWLClassExpression c) { return hierarchy(c).equivalents(c); }
+    public NodeSet<OWLClass> getSubClasses(OWLClassExpression c, boolean direct) { return hierarchy(c).relatives(c,true,direct); }
+    public NodeSet<OWLClass> getSuperClasses(OWLClassExpression c, boolean direct) { return hierarchy(c).relatives(c,false,direct); }
+    public Node<OWLClass> getTopClassNode() { return getEquivalentClasses(getOWLDataFactory().getOWLThing()); }
+    public Node<OWLClass> getBottomClassNode() { return getEquivalentClasses(getOWLDataFactory().getOWLNothing()); }
+    public Node<OWLClass> getUnsatisfiableClasses() { return getBottomClassNode(); }
+
     private UnsupportedOperationException unsupported() {
-        return new UnsupportedOperationException("Modal OWL provides class reasoning and actual instance queries");
+        return new UnsupportedOperationException("Modal EL provides class reasoning and actual instance queries");
     }
     public NodeSet<OWLClass> getDisjointClasses(OWLClassExpression entity) { throw unsupported(); }
     public Node<OWLObjectPropertyExpression> getTopObjectPropertyNode() { throw unsupported(); }

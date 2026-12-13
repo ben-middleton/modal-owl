@@ -34,7 +34,7 @@ public final class BundleTest {
             context.installBundle(Path.of(args[3]).toUri().toString());
             Class<?> cli = plugin.loadClass("org.modalowl.Cli");
             Thread.currentThread().setContextClassLoader(cli.getClassLoader());
-            for (String entry : List.of("ReasonerInfo","FormatHook"))
+            for (String entry : List.of("ElReasonerInfo","ReasonerInfo","FormatHook"))
                 plugin.loadClass("org.modalowl."+entry).getConstructor().newInstance();
             framework.start();
             Map<String,Bundle> bundles = new HashMap<>();
