@@ -266,7 +266,7 @@ impl World {
     }
 
     fn data_rules(&mut self, rules: &Rules, x: Id) -> Option<()> {
-        let o = rules.source;
+        let o = rules.source.as_ref();
         let mut witnesses = Vec::new();
         for &c in &self.labels[&x] {
             if let Concept::Data(r, mut range) = o.concepts[c] {
@@ -338,7 +338,12 @@ impl World {
         if rules.source.keys.is_empty() || names.len() < 2 {
             return;
         }
-        let named: BTreeSet<_> = names.iter().map(|&a| self.representative(a + 1)).collect();
+        // A key observes only present named subjects and object values.
+        let named: BTreeSet<_> = names
+            .iter()
+            .map(|&a| self.representative(a + 1))
+            .filter(|x| self.labels[x].contains(&rules.live))
+            .collect();
         for key in &rules.source.keys {
             // Group on one key property, then verify the remaining properties
             // pairwise. Never enumerate a product of multi-valued columns.

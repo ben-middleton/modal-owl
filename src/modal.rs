@@ -1,9 +1,11 @@
 //! Demand-driven saturation. Actual assertions seed the evaluation world.
-//! A modal successor shares its point and the rigid names with its parent.
+//! A successor shares its point and rigid identity slots with its parent.
+//! The presence of each identity is local to its world.
 //! A subclass counterexample can be a new object at an accessible world,
 //! so that test shares only the names. Name equality is unconditional.
 use super::*;
 use crate::local::World;
+use crate::presence::Presence;
 use crate::rules::Rules;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -177,6 +179,7 @@ enum Scope {
 /// Compile an ontology once and reuse its indices for a batch of questions.
 pub struct Classifier<'a> {
     rules: Rules<'a>,
+    presence: Presence,
     independent: Vec<bool>,
     actual: Option<World>,
     inconsistent: bool,
@@ -187,18 +190,17 @@ pub struct Classifier<'a> {
 
 impl<'a> Classifier<'a> {
     pub fn new(source: &'a Ontology) -> Self {
-        let rules = Rules::new(source);
-        for &(a, _) in &source.actual {
-            assert_eq!(source.concepts[a], Concept::Nominal, "expected a nominal");
-        }
+        let (presence, compiled) = Presence::compile(source);
+        let rules = Rules::new(compiled, presence.live);
         Self {
             // The evaluation world must retain the entire assertion signature.
             independent: if source.actual.is_empty() {
-                rules.independent_roots()
+                rules.independent_roots(source)
             } else {
                 Vec::new()
             },
             rules,
+            presence,
             actual: None,
             inconsistent: false,
             cache: BTreeMap::new(),
@@ -210,6 +212,11 @@ impl<'a> Classifier<'a> {
     fn evaluation_world(&mut self) -> Option<&World> {
         if self.actual.is_none() && !self.inconsistent {
             self.actual = self.evaluate(TOP, Scope::Actual, false);
+            if let Some(w) = &mut self.actual {
+                for labels in w.labels.values_mut() {
+                    self.presence.project(labels);
+                }
+            }
             self.inconsistent = self.actual.is_none();
         }
         self.actual.as_ref()
@@ -220,11 +227,11 @@ impl<'a> Classifier<'a> {
     }
 
     /// Entailed actual types of a nominal, or None for an inconsistent ontology.
-    /// The returned set includes singleton classes for all equal names.
+    /// Every name exists here, so its singleton types also give all aliases.
     pub fn types(&mut self, subject: Id) -> Option<&BTreeSet<Id>> {
-        assert_eq!(self.rules.source.concepts[subject], Concept::Nominal);
+        let slot = self.presence.slot(subject);
         self.evaluation_world()
-            .map(|w| &w.labels[&w.representative(subject + 1)])
+            .map(|w| &w.labels[&w.representative(slot + 1)])
     }
 
     /// Actual class assertion entailment. As for subsumption, inconsistency
@@ -251,7 +258,7 @@ impl<'a> Classifier<'a> {
     /// Necessary superclass entailment, also when lhs is a nominal.
     pub fn superclasses(&mut self, lhs: Id) -> BTreeSet<Id> {
         self.try_superclasses(lhs)
-            .unwrap_or_else(|| (0..self.rules.source.concepts.len()).collect())
+            .unwrap_or_else(|| (0..self.presence.length).collect())
     }
 
     pub(crate) fn try_superclasses(&mut self, lhs: Id) -> Option<BTreeSet<Id>> {
@@ -271,20 +278,29 @@ impl<'a> Classifier<'a> {
         if lhs == TOP && result.is_none() {
             self.inconsistent = true;
         }
-        result.map(|mut w| w.labels.remove(&0).unwrap())
+        result.map(|mut w| {
+            let mut labels = w.labels.remove(&0).unwrap();
+            self.presence.project(&mut labels);
+            labels
+        })
     }
 
     fn evaluate(&mut self, lhs: Id, scope: Scope, independent: bool) -> Option<World> {
+        let lhs = self.presence.term(lhs);
         let names = if independent {
             &[][..]
         } else {
             self.rules.names.as_slice()
         };
         let assertions = &self.rules.source.actual;
-        let separate = scope == Scope::Necessary && !assertions.is_empty();
-        let mut root = World::new(names, if separate { TOP } else { lhs }, None);
-        for &(subject, class) in assertions {
-            root.enqueue(subject + 1, class, false);
+        // Even with no explicit facts, names must all occur together at
+        // the point. A counterexample elsewhere need not contain any of them.
+        let separate = scope == Scope::Necessary && !independent && !assertions.is_empty();
+        let mut root = World::new(names, if separate { self.presence.live } else { lhs }, None);
+        if !independent {
+            for &(subject, class) in assertions {
+                root.enqueue(subject + 1, class, false);
+            }
         }
         if !self.rules.modal && !separate {
             root.complete(&self.rules, names)?;

@@ -14,7 +14,7 @@ def RangeCondition {α : Type} (chain : List Role → Role → Prop) (range : Ro
   ∀ (pre : List Role) last sup c, pre ≠ [] → chain (pre ++ [last]) sup →
     Imposes chain range sup c → Imposes chain range last c
 
-private theorem imposed_image {α β : Type} {c₁ c₂ : List Role → Role → Prop}
+theorem imposed_image {α β : Type} {c₁ c₂ : List Role → Role → Prop}
     {r₁ : Role → α → Prop} {r₂ : Role → β → Prop} {f : α → β}
     (cs : ∀ rs q, c₂ rs q ↔ c₁ rs q) (rs : ∀ q b, r₂ q b ↔ ∃ a, r₁ q a ∧ f a = b)
     (q b) : Imposes c₂ r₂ q b ↔ ∃ a, Imposes c₁ r₁ q a ∧ f a = b := by
@@ -93,7 +93,7 @@ theorem equivalence_as_inclusions {s d} (l : Local s d) (es : List Role) :
     (Ax.equivRoles es).holds l ↔ ∀ r ∈ es, ∀ t ∈ es, (Ax.chain [r] t).holds l := by
   simp [Ax.holds,walk]
 
-private theorem expanded_image {α β : Type} {c₁ c₂ : List Role → Role → Prop}
+theorem expanded_image {α β : Type} {c₁ c₂ : List Role → Role → Prop}
     {e₁ e₂ : List Role → Prop} {r₁ : Role → α → Prop} {r₂ : Role → β → Prop} {f : α → β}
     (cs : ∀ rs q, c₂ rs q ↔ c₁ rs q) (es : ∀ rs, e₂ rs ↔ e₁ rs)
     (rs : ∀ q b, r₂ q b ↔ ∃ a, r₁ q a ∧ f a = b)

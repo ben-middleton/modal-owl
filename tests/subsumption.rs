@@ -37,6 +37,9 @@ fn independent_classes_still_observe_global_clashes_and_universal_roles() {
     assert!(o.superclasses(d).contains(&BOTTOM));
     o.inclusions.remove(&(c, BOTTOM));
     let exists = o.add(Some(UNIVERSAL, pc));
+    assert!(!o.superclasses(d).contains(&exists));
+    let present = o.add(Some(UNIVERSAL, a));
+    o.inclusions.insert((TOP, present));
     assert!(o.superclasses(d).contains(&exists));
 }
 
@@ -138,6 +141,9 @@ fn successor_returns_a_fact_about_another_named_object() {
     let bph = o.add(And(vec![b, ph]));
     let observed = o.add(Some(UNIVERSAL, bph));
     o.inclusions.extend([(a, pc), (c, rbh)]);
+    assert!(!o.superclasses(a).contains(&observed));
+    let present = o.add(Some(UNIVERSAL, b));
+    o.inclusions.insert((a, present));
     assert!(o.superclasses(a).contains(&observed));
     assert!(!o.superclasses(TOP).contains(&observed));
 }

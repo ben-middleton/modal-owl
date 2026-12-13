@@ -1,0 +1,16 @@
+@prefix : <https://example.org/presence#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://example.org/presence> a owl:Ontology .
+owl:topObjectProperty a owl:ObjectProperty .
+:Module a owl:Class .
+:lab a owl:NamedIndividual .
+:backup a owl:NamedIndividual .
+[ a owl:Class ; owl:oneOf ( :lab ) ] rdfs:subClassOf :Module .
+
+:WithoutLab a owl:Class ; owl:disjointWith [
+    a owl:Restriction ; owl:onProperty owl:topObjectProperty ;
+    owl:someValuesFrom [ a owl:Class ; owl:oneOf ( :lab ) ]
+] .
+:station a owl:NamedIndividual, [ a owl:Class ; owl:possibilityOf :WithoutLab ] .

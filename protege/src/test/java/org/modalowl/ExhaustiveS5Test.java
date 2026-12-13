@@ -65,6 +65,9 @@ final class ExhaustiveS5Test {
             Set.of(gci,df.getOWLSubClassOfAxiom(df.getOWLThing(),df.getOWLObjectOneOf(p)),
                 df.getOWLClassAssertionAxiom(A,p)),
             Set.of(gci,df.getOWLSubClassOfAxiom(df.getOWLThing(),df.getOWLObjectOneOf(p,q)),
+                // Both partners exist throughout this fixed two-object fixture.
+                df.getOWLSubClassOfAxiom(df.getOWLThing(),df.getOWLObjectSomeValuesFrom(
+                    df.getOWLTopObjectProperty(),df.getOWLObjectOneOf(p))),
                 df.getOWLSymmetricObjectPropertyAxiom(edge),df.getOWLIrreflexiveObjectPropertyAxiom(edge),
                 df.getOWLSubClassOfAxiom(df.getOWLObjectOneOf(p),df.getOWLObjectHasValue(edge,q)),
                 df.getOWLEquivalentClassesAxiom(B,df.getOWLObjectSomeValuesFrom(edge,A)),

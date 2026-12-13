@@ -6,9 +6,9 @@ import static org.modalowl.Compiler.DF;
 import static org.modalowl.Compiler.not;
 
 /** S5 decision procedure for varying domains. In an accessible cluster a
- * rigid name has one equality class and one vector of diamond truths. An
- * unnamed object also keeps its vector, but need only occur at its witness
- * worlds. See formal-results/s5-dl.md for the model construction. */
+ * rigid identity slot has one equality class and one vector of guarded
+ * diamond truths. Membership in the local domain can vary independently.
+ * Unnamed objects likewise need only occur in their witness worlds. See formal-results/s5-dl.md for the model construction. */
 final class S5 implements AutoCloseable {
     final Compiler compiler;
     private final LocalDl dl;
@@ -57,6 +57,7 @@ final class S5 implements AutoCloseable {
         violation.add(DF.getOWLClassAssertionAxiom(type,y));
         for (OWLObjectPropertyExpression p : key.getObjectPropertyExpressions()) {
             OWLNamedIndividual z = DF.getOWLNamedIndividual(IRI.create(iri+violation.size()));
+            violation.add(DF.getOWLClassAssertionAxiom(compiler.domain.present,z));
             violation.add(DF.getOWLObjectPropertyAssertionAxiom(p,x,z));
             violation.add(DF.getOWLObjectPropertyAssertionAxiom(p,y,z));
         }
@@ -75,7 +76,11 @@ final class S5 implements AutoCloseable {
             && (compiler.actual.isEmpty() || compiler.names.size() < 2);
     }
 
-    Set<OWLClass> superclasses(OWLClass c) { return dl.superclasses(c); }
+    Set<OWLClass> superclasses(OWLClass c) {
+        // Top in the public hierarchy is the present domain, including when
+        // a source class is necessarily equivalent to the whole local domain.
+        return dl.superclasses(c.isOWLThing() ? compiler.domain.present : c);
+    }
 
     private boolean exists(OWLClassExpression target, boolean here) {
         Set<OWLAxiom> root = new LinkedHashSet<>();

@@ -269,11 +269,13 @@ public final class IntegrationTest {
 
     public static void main(String[] args) throws Exception {
         S5Test.run();
+        PresenceTest.dl();
         ExhaustiveS5Test.run();
         PropertyTest.run();
         AnonymousTest.run();
         ElTest.run();
         for (OWLReasonerFactory factory : List.of(ModalOWL.elReasonerFactory(),ModalOWL.dlReasonerFactory())) {
+            PresenceTest.run(factory);
             PointedTest.run(factory);
             hierarchyAndChanges(factory);
             indexedHierarchy(factory);

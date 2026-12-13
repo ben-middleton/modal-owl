@@ -18,6 +18,7 @@ final class Compiler {
     final Set<OWLAxiom> actual = new LinkedHashSet<>();
     final Set<OWLNamedIndividual> names = new TreeSet<>();
     final boolean independent;
+    final Presence domain;
     final Map<OWLClassExpression,OWLClass> diamonds = new LinkedHashMap<>();
     private final Map<OWLClassExpression,OWLClassExpression> terms = new HashMap<>();
     private final String prefix = "urn:modalowl:" + UUID.randomUUID() + ":";
@@ -39,17 +40,20 @@ final class Compiler {
         independent = !signature.contains(DF.getOWLTopObjectProperty())
             && queries.stream().allMatch(c -> c.getIndividualsInSignature().isEmpty())
             && axioms.stream().noneMatch(Compiler::couplesWorlds);
+        domain = new Presence(names.isEmpty() ? null : IRI.create(prefix+"present"),signature,laws);
+        // The whole signature, including declarations and query-only names,
+        // occurs at the actual world. Other worlds have their own domain.
+        for (OWLNamedIndividual a : names) actual.add(DF.getOWLClassAssertionAxiom(domain.present,a));
         Translation translation = new Translation(independent);
         for (OWLClassExpression root : AnonymousAssertions.rollUp(axioms))
-            actual.add(DF.getOWLClassAssertionAxiom(translation.rewrite(root),DF.getOWLAnonymousIndividual()));
+            actual.add(DF.getOWLClassAssertionAxiom(translation.rewrite(domain.local(root)),DF.getOWLAnonymousIndividual()));
         for (OWLAxiom a : axioms) if (a.isLogicalAxiom()) {
             if (!a.getAnonymousIndividuals().isEmpty()) continue;
-            OWLAxiom local = translation.rewrite(a);
-            if (a instanceof OWLClassAssertionAxiom || a instanceof OWLPropertyAssertionAxiom)
-                actual.add(local);
-            else laws.add(local); // Includes rigid same/different and world-local keys.
+            Set<OWLAxiom> dest = a instanceof OWLClassAssertionAxiom || a instanceof OWLPropertyAssertionAxiom
+                ? actual : laws;
+            for (OWLAxiom guarded : domain.rewrite(a)) dest.add(translation.rewrite(guarded));
         }
-        for (OWLClassExpression q : queries) terms.put(q,translation.rewrite(q));
+        for (OWLClassExpression q : queries) terms.put(q,translation.rewrite(domain.local(q)));
         if (independent && signature.contains(MARKER)) {
             OWLObjectProperty counterpart = DF.getOWLObjectProperty(IRI.create(prefix + "counterpart"));
             laws.add(DF.getOWLReflexiveObjectPropertyAxiom(counterpart));

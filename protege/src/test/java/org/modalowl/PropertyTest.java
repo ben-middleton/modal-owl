@@ -100,6 +100,9 @@ final class PropertyTest {
         try {
             require(!r.isEntailed(key),"a key may fail outside the singleton point");
             m.addAxiom(o,df.getOWLClassAssertionAxiom(necessary(singleton),a));
+            require(!r.isEntailed(key),"the singleton condition leaves worlds without a unconstrained");
+            m.addAxiom(o,df.getOWLSubClassOfAxiom(df.getOWLThing(),
+                df.getOWLObjectSomeValuesFrom(df.getOWLTopObjectProperty(),df.getOWLObjectOneOf(a))));
             require(r.isEntailed(key),"an everywhere singleton forces every key");
         } finally { r.dispose(); }
     }

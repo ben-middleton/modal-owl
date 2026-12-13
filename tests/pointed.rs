@@ -145,11 +145,21 @@ fn a_successor_key_can_make_actual_edges_clash() {
     compare_translation(&o);
 }
 
-// An independent implementation of the Lean query translation. The native
-// method seeds two trials directly and must agree on all input expressions.
+// Compare the direct method with an independent point translation using
+// a shared anchor. The unrestricted reduction uses an internal slot since
+// two public domains may be disjoint (see tests/presence.rs).
 fn compare_translation(o: &Ontology) {
-    let mut translated = o.clone();
+    let mut anchored = o.clone();
+    let anchor = anchored.add(Nominal);
+    let present = anchored.add(Some(UNIVERSAL, anchor));
+    anchored.inclusions.insert((TOP, present));
+    let mut translated = anchored.clone();
     let mut guard = vec![TOP];
+    for (i, c) in o.concepts.iter().enumerate() {
+        if *c == Nominal {
+            guard.push(translated.add(Some(UNIVERSAL, i)));
+        }
+    }
     for (a, c) in std::mem::take(&mut translated.actual) {
         let at_a = translated.add(And(vec![a, c]));
         guard.push(translated.add(Some(UNIVERSAL, at_a)));
@@ -174,7 +184,7 @@ fn compare_translation(o: &Ontology) {
         .map(|i| translated.add(And(vec![guard, i])))
         .collect();
     let mut global = Classifier::new(&translated);
-    let mut pointed = Classifier::new(o);
+    let mut pointed = Classifier::new(&anchored);
     assert_eq!(
         pointed.is_consistent(),
         !global.superclasses(guard).contains(&BOTTOM)

@@ -5,10 +5,12 @@ import ModalEL.LowerBound
 import ModalEL.Examples
 import ModalEL.PointedOWL
 import ModalEL.PointedExamples
+import ModalEL.PresenceProfile
+import ModalEL.PresenceExample
 
-/-! Section 4 of the accompanying paper. The point semantics is checked by
-`pointed_profile_ordinary` below, using the all-worlds procedure as an
-auxiliary step. The reduction bounds ordinary query
+/-! Section 4 of the accompanying paper. The public semantics is checked by
+`varying_profile_ordinary` below. The pointed and all-worlds procedures
+work on auxiliary interpretations with permanent identity slots. The reduction bounds ordinary query
 counts and sizes on decoded OWL abstract syntax after datatype compilation.
 Correctness assumes an ordinary consistency oracle. No time bound on the oracle
 or range condition on the input is needed for this reduction. -/
@@ -58,8 +60,7 @@ theorem full_profile_ordinary (o : OWLSource v) (d : DataMap (Slots o.normalize.
   simpa only [SingleAlphabet.export_size] using
     full_profile o d (SingleAlphabet.correct_on_queries o.normalize.compile d oracle correct)
 
-/-- Main point-semantics result on a single list of OWL axioms with rigid
-names. Class and property assertions are actual. SubClassOf uses the necessary scope. -/
+/-- Auxiliary point-semantics result with permanent rigid identity slots. Class and property assertions are actual. SubClassOf uses the necessary scope. -/
 theorem pointed_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (scope)
     (d : DataMap (Slots (Pointed.translate o scope).table)) (oracle)
     (correct : ∀ fs : List (Fact (Slots (Pointed.translate o scope).table)),
@@ -86,6 +87,43 @@ theorem pointed_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (sco
   rw [SingleAlphabet.export_size]
   apply Nat.le_trans (size fs len k q mem)
   dsimp [src]
+  exact Nat.mul_le_mul (by omega) (by omega)
+
+/-- Public OWL input. All names denote at the evaluation world. Accessible
+worlds each have a nonempty domain and may omit any or all of those objects. -/
+theorem varying_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (scope)
+    (d : DataMap (Slots (Pointed.translate (Presence.compile o) scope).table)) (oracle)
+    (correct : ∀ fs : List (Fact (Slots (Pointed.translate (Presence.compile o) scope).table)),
+      fs.length ≤ factCount (Slots (Pointed.translate (Presence.compile o) scope).table) →
+      ∀ k q, q ∈ (requestsFor (Pointed.translate (Presence.compile o) scope).compile fs k).queries →
+        (oracle (SingleAlphabet.exportQuery q) = true ↔ Consistent d (SingleAlphabet.exportQuery q))) :
+    let src := Pointed.translate (Presence.compile o) scope
+    let answer := src.decideSubsumption (oracle ∘ SingleAlphabet.exportQuery)
+    let n := Presence.budget o.nodes
+    let b := normalizedBudget n + 8 * n + 12
+    (answer.1 = true ↔ Presence.Entails o scope d) ∧
+    answer.2 ≤ (factCount (scale b))^2 * testCount (scale b) ∧
+    ∀ fs : List (Fact (Slots src.table)), fs.length ≤ factCount (Slots src.table) →
+      ∀ k q, q ∈ (requestsFor src.compile fs k).queries →
+        ((SingleAlphabet.exportQuery q).map Ax.nodes).sum ≤
+          (2*b + factCount (scale b) + 4)*(b+14) := by
+  let src := Pointed.translate (Presence.compile o) scope
+  have ok := SingleAlphabet.correct_on_queries src.compile d oracle correct
+  obtain ⟨calls,size⟩ := resources src (oracle ∘ SingleAlphabet.exportQuery)
+  have h := Presence.compile_size o
+  have normal : normalizedBudget (Presence.compile o).nodes ≤ normalizedBudget (Presence.budget o.nodes) :=
+    Nat.add_le_add h (Nat.mul_le_mul (Nat.mul_le_mul h (Nat.mul_le_mul_left 2
+      (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) _))) (by omega))
+  have len : (Presence.compile o).axioms.length ≤ (Presence.compile o).nodes := by
+    unfold OWLSource.nodes; omega
+  have bound : src.nodes ≤ normalizedBudget (Presence.budget o.nodes) + 8 * Presence.budget o.nodes + 12 :=
+    Nat.le_trans (Pointed.translation_bound (Presence.compile o) scope) (by omega)
+  obtain ⟨tests,facts⟩ := scale_mono bound
+  refine ⟨(verification src d ok).trans (Presence.translation_correct o rigid scope d).symm,
+    Nat.le_trans calls (Nat.mul_le_mul (Nat.pow_le_pow_left facts _) tests),?_⟩
+  intro fs len k q mem
+  rw [SingleAlphabet.export_size]
+  apply Nat.le_trans (size fs len k q mem)
   exact Nat.mul_le_mul (by omega) (by omega)
 
 /-- A reasoner for an admissible datatype map can be used for any other map

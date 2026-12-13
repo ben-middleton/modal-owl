@@ -2,9 +2,11 @@
 //! Modal DL runs separately through the OWLAPI adapter in `protege/`.
 //! Class and property assertions hold at the evaluation world.
 //! Inclusions and the remaining laws hold throughout its accessible worlds.
+//! Names denote actual objects. Their nominals may be empty elsewhere.
 //! Concept numbers 0 and 1 denote top and bottom, respectively.
 mod local;
 mod modal;
+mod presence;
 pub mod protocol;
 mod rules;
 
@@ -70,7 +72,7 @@ pub struct Ontology {
     pub concepts: Vec<Concept>,
     /// (nominal, class expression) pairs required together at the evaluation world.
     pub actual: BTreeSet<(Id, Id)>,
-    /// Necessary inclusions. A nominal on the left asserts necessary membership.
+    /// Necessary inclusions. A nominal on the left applies wherever it exists.
     pub inclusions: BTreeSet<(Id, Id)>,
     pub chains: Vec<(Vec<Id>, Id)>,
     pub ranges: Vec<(Id, Id)>,

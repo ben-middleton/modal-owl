@@ -1,5 +1,6 @@
 //! Index the immutable part of a batch once. Role identifiers can be sparse.
 use super::*;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 type DataTests = BTreeMap<(Id, Option<Id>), Vec<(Id, Range)>>;
@@ -16,7 +17,8 @@ pub(crate) struct Role {
 }
 
 pub(crate) struct Rules<'a> {
-    pub source: &'a Ontology,
+    pub source: Cow<'a, Ontology>,
+    pub live: Id,
     pub implies: Vec<Vec<Id>>,
     pub conjunctions: Vec<Vec<Id>>,
     pub names: Vec<Id>,
@@ -33,12 +35,12 @@ impl<'a> Rules<'a> {
     /// When only named subjects can require a nominal, anonymous points may
     /// form a disjoint component. The universal role would connect components.
     /// Unknown/forward references conservatively keep the full named test.
-    pub fn independent_roots(&self) -> Vec<bool> {
+    pub fn independent_roots(&self, source: &Ontology) -> Vec<bool> {
         if self.names.is_empty() || self.roles.contains_key(&UNIVERSAL) {
             return Vec::new();
         }
-        let mut free = Vec::with_capacity(self.source.concepts.len());
-        for concept in &self.source.concepts {
+        let mut free = Vec::with_capacity(source.concepts.len());
+        for concept in &source.concepts {
             let independent = |c: &Id| free.get(*c).copied().unwrap_or(false);
             free.push(match concept {
                 Concept::Nominal => false,
@@ -47,21 +49,22 @@ impl<'a> Rules<'a> {
                 _ => true,
             });
         }
-        for &(a, b) in &self.source.inclusions {
-            if !free[b] && self.source.concepts[a] != Concept::Nominal {
+        for &(a, b) in &source.inclusions {
+            if !free[b] && source.concepts[a] != Concept::Nominal {
                 return Vec::new();
             }
         }
-        if self.source.ranges.iter().any(|&(_, c)| !free[c]) {
+        if source.ranges.iter().any(|&(_, c)| !free[c]) {
             return Vec::new();
         }
         free
     }
 
-    pub fn new(o: &'a Ontology) -> Self {
+    pub fn new(o: Cow<'a, Ontology>, live: Id) -> Self {
         let n = o.concepts.len();
         let mut rules = Self {
             source: o,
+            live,
             implies: vec![vec![]; n],
             conjunctions: vec![vec![]; n],
             names: vec![],
@@ -73,6 +76,7 @@ impl<'a> Rules<'a> {
             data_tests: BTreeMap::new(),
             modal: false,
         };
+        let o = rules.source.as_ref();
         for &(a, b) in &o.inclusions {
             rules.implies[a].push(b);
         }

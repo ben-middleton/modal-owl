@@ -1,0 +1,19 @@
+Prefix: : <https://example.org/presence#>
+Prefix: owl: <http://www.w3.org/2002/07/owl#>
+Ontology: <https://example.org/presence>
+
+ObjectProperty: owl:topObjectProperty
+
+Class: :Module
+
+Class: :WithoutLab
+    DisjointWith: owl:topObjectProperty some {:lab}
+
+Individual: :station
+    Types: possible :WithoutLab
+
+Individual: :lab
+Individual: :backup
+
+Class: {:lab}
+    SubClassOf: :Module
