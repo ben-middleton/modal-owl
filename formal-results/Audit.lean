@@ -14,6 +14,23 @@ elab "#audit" n:ident : command => do
       throwErrorAt n "{decl} depends on unexpected axiom {dep}"
   logInfo m!"{decl} uses {deps}"
 
+#audit ModalDL.Outer.realize
+#audit ModalDL.Outer.select
+#audit ModalDL.Outer.Balanced.links
+#audit ModalDL.Outer.pack_correct
+#audit ModalDL.Outer.reduce_correct
+#audit ModalDL.Outer.profile
+#audit ModalDL.Outer.Program.decide_eval
+#audit ModalDL.Outer.iff_answer
+#audit ModalDL.Outer.upper
+#audit ModalDL.Presence.complement
+#audit ModalDL.Presence.local_extension
+#audit ModalDL.Presence.box_extension
+#audit ModalDL.Presence.diamond_extension
+#audit ModalDL.Presence.possible_absence
+#audit ModalDL.Presence.no_local_absence
+#audit ModalDL.Presence.Example.possible_nonexistence
+#audit ModalDL.Presence.Example.local_equivalence_not_modal
 #audit ModalDL.Presence.universal_nominal
 #audit ModalDL.Presence.modal_nominal
 #audit ModalDL.Presence.dual
@@ -24,6 +41,7 @@ elab "#audit" n:ident : command => do
 #audit ModalDL.Presence.negative_object
 #audit ModalDL.Presence.negative_data
 #audit ModalDL.Presence.Example.actual_only
+#audit ModalDL.Presence.body_truth
 #audit ModalDL.Presence.guard_truth
 #audit ModalDL.Presence.restrict_model
 #audit ModalDL.Presence.pad_model
@@ -37,6 +55,8 @@ elab "#audit" n:ident : command => do
 #audit ModalDL.Presence.Program.persistent_eval
 #audit ModalDL.Presence.Labels.unchanged
 #audit ModalDL.Presence.Labels.slots
+#audit ModalDL.Presence.Program.joint_eval
+#audit ModalDL.Presence.Program.joint_polynomial
 #audit ModalDL.Presence.Program.polynomial
 #audit ModalDL.Presence.oracle
 #audit ModalDL.Presence.Reduction.general
@@ -54,6 +74,8 @@ elab "#audit" n:ident : command => do
 #audit ModalDL.Presence.both_levels_iff
 #audit ModalDL.Presence.Shortcut.legal
 #audit ModalDL.Presence.Shortcut.direct
+#audit ModalDL.Presence.joint_correct
+#audit ModalDL.Presence.general_correct
 #audit ModalDL.Presence.dispatch
 #audit ModalDL.Presence.decide_correct
 #audit ModalDL.Presence.verified

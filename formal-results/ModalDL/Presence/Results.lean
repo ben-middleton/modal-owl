@@ -32,9 +32,9 @@ private theorem transfer
 
 private theorem upper (a : Member .single (Certificate.capacity (interpretation e)))
     (agree : ∀ s (o : Document s), P s o →
-      ∀ (q : Ask s) u, q.answer (compile o) (d u) ↔ q.answer (compile o) (e u))
+      ∀ (q : Ask s) u, Outer.answer (compile o) (d u) q ↔ Outer.answer (compile o) (e u) q)
     (l : Level) (b : Bool) (k : Kind) : Member l (witness P d l b k) :=
-  (ordinary_bounds a l).upper.pull ((general k agree).trans (OWL.upper ..))
+  (ordinary_bounds a l).upper.pull ((general k agree).trans (Outer.upper ..))
 
 private theorem regular (high : ∀ b k, Member l (witness P d l b k))
     (inclusion : ∀ s (o : Document s), s.props=0 → P s (persist o)) : Bounds P d l l :=
@@ -49,7 +49,7 @@ theorem combined (d : Directories)
     (fun _ _ _ => trivial)
 
 theorem objects (d : Directories) (l : Level) : Bounds objectOnly d l l :=
-  regular (upper Numeric.directory_member (fun _ _ h q _ => ObjectOnly.answer h _ q _ _) l)
+  regular (upper Numeric.directory_member (fun _ _ h q _ => Outer.objects h _ q _ _) l)
     (fun _ _ => id)
 
 private theorem small (p : Short.Presentation P)
@@ -70,7 +70,7 @@ theorem polynomial_roles (d : Directories) (p : Short.Presentation P)
 theorem polynomial_objects (d : Directories) (p : Short.Presentation P) :
     Bounds (Short.objects P) d .double .single :=
   small p.objects (upper Numeric.directory_member (fun _ _ h q _ =>
-    ObjectOnly.answer h.2 _ q _ _) .single)
+    Outer.objects h.2 _ q _ _) .single)
 
 theorem chainless (d : Directories) :
     Bounds (Short.objects Short.chainless) d .double .single :=

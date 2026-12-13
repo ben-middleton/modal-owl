@@ -13,7 +13,9 @@ def core (o : Document s) : Document s :=
   ⟨o.laws.map lower,(compile o).facts⟩
 
 theorem allowed (b : Bool) (c : Concept s) : allow b (guard c) ↔ allow b c := by
-  induction c generalizing b <;> simp [guard,whenHere,E,allow, *]
+  have inner : allow b (body c) ↔ allow b c := by
+    induction c generalizing b <;> simp [body,whenHere,E,allow, *]
+  simp [guard,E,allow,inner]
 
 theorem legal (g : Eligible o q) : Eligible (core o) (Presence.question q) := by
   constructor
@@ -50,12 +52,12 @@ theorem target (o : Document s) (l : Local (more s) d.map) :
     exact ⟨fun w => ⟨(h w).1,fun _ => t,(h w).2⟩,k⟩
 
 theorem direct (g : Eligible o q) (d : Directory) :
-    (Presence.question q).kind.witness ((Presence.question q).answer (compile o) d) ↔
+    (Presence.question q).kind.witness (Outer.answer (compile o) d (Presence.question q)) ↔
       ordinary (document (compile o)) d (Surface.question (Presence.question q)) := by
-  rw [Surface.witness]
+  rw [Outer.witness]
   have h := legal g
   constructor
-  · rintro ⟨f,hf,u⟩
+  · rintro ⟨f,⟨_,hf⟩,u⟩
     obtain ⟨k,t⟩ := (source o f).mp hf
     obtain ⟨x,hx⟩ := t f.point
     exact ⟨_,(target o _).mpr ⟨(models_iff (Union.span f) h).mpr ⟨Union.equivalence f,k⟩,
@@ -65,7 +67,8 @@ theorem direct (g : Eligible o q) (d : Directory) :
     let l : Model s d.map := ⟨a,fun _ i => Fin.elim0 i⟩
     have r : eqv l := (rules_iff l).mp (fun b hb => k.1 () b (List.mem_append_left _ hb))
     let i := Permutations.span l r
-    refine ⟨_,(source o _).mpr ⟨((models_iff i h).mp k).2,?_⟩,
+    refine ⟨Permutations.frame l r,⟨fun _ x _ => ⟨x,rfl⟩,
+      (source o _).mpr ⟨((models_iff i h).mp k).2,?_⟩⟩,
       Surface.backward i h (fun y => ⟨y,rfl⟩) u⟩
     intro w
     obtain ⟨y,e⟩ := w.onto x

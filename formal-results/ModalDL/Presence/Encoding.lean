@@ -12,16 +12,19 @@ def skipAbsent (c : Prog) := Build.neg (Build.andC here (Build.neg c))
 
 def step : Prog :=
   let ordinary := node tree.left first second
+  let endpoint := node tree.left (Build.andC here first) (num 0)
   let conditional := node tree.left (skipAbsent first) (num 0)
   let value := Build.someC payload.left (Build.andC here (leaf 3 (array [payload.right])))
-  let body := tests opcode 1 (leaf 1 (bin .add payload (num 1)))
-    (tests opcode 13 value (tests opcode 15 conditional (tests opcode 11 conditional ordinary)))
-  tests opcode 0 here (tests opcode 12 tree
-    (tests opcode 5 ordinary (tests opcode 14 ordinary (Build.andC here body))))
+  let predicate := tests opcode 1 (leaf 1 (bin .add payload (num 1)))
+    (tests opcode 13 value (tests opcode 15 conditional
+      (tests opcode 6 endpoint (tests opcode 7 endpoint ordinary))))
+  tests opcode 0 here (tests opcode 12 tree (tests opcode 4 ordinary
+    (tests opcode 5 ordinary (tests opcode 14 ordinary (tests opcode 10 ordinary
+      (tests opcode 11 ordinary (Build.andC here predicate)))))))
 
 set_option maxHeartbeats 1200000 in
 theorem step_eval (c : Concept s) :
-    sweep step.run (.num 0) (Code.concept c) = Code.concept (guard c) := by
+    sweep step.run (.num 0) (Code.concept c) = Code.concept (body c) := by
   have z : sweep step.run (.num 0) (.num 0) = .num 0 := rfl
   have := Nat.log2_le_self 1
   have := Nat.log2_le_self 3
@@ -36,15 +39,15 @@ theorem step_eval (c : Concept s) :
     | refine sweep_node _ _ _ _ _ _ _ _ z z rfl ?_
   case' atom i => have := D.log_sum i 1
   all_goals
-    simp only [guard,whenHere,E,Code.concept,Enc.leaf,Enc.unary,D.node,
+    simp only [body,whenHere,E,Code.concept,Enc.leaf,Enc.unary,D.node,
       D.seq,budget,D.tag,D.mass] <;> omega
 
-def applyGuard (c : Prog) := after (fold step) (both (num 0) c)
+def applyGuard (c : Prog) := Build.andC here (after (fold step) (both (num 0) c))
 
 theorem applyGuard_eval (c : Concept s) {x p} (h : Prog.run p x = Code.concept c) :
     (applyGuard p).run x = Code.concept (guard c) := by
-  rw [applyGuard,run_after,run_both,h]
-  exact step_eval c
+  rw [applyGuard,Build.andC,run_node,run_after,run_both,h]
+  exact pair_congr rfl (pair_congr rfl (step_eval c))
 
 def guardList (cs : Prog) := map cs (applyGuard current)
 
@@ -74,7 +77,7 @@ theorem law_eval (l : Law s) :
   case inverseFunctional r => cases r <;> rfl
   case functional => rfl
   case domain r c =>
-    exact pair_congr rfl (pair_congr rfl (pair_congr (step_eval c) rfl))
+    exact pair_congr rfl (pair_congr rfl (pair_congr (applyGuard_eval c (p:=copy) rfl) rfl))
   case range r c =>
     exact pair_congr rfl (pair_congr rfl (pair_congr (unary_congr (condition c)) rfl))
   case dataDomain p c =>
@@ -85,7 +88,7 @@ where
   condition (c : Concept s) :
       (skipAbsent (applyGuard copy)).run (Code.concept c) =
         Code.concept (whenHere (guard c)) :=
-    unary_congr (pair_congr rfl (pair_congr rfl (unary_congr (step_eval c))))
+    unary_congr (pair_congr rfl (pair_congr rfl (unary_congr (applyGuard_eval c (p:=copy) rfl))))
 
 def fact := both copy.left (guardList copy.right)
 
@@ -115,14 +118,55 @@ theorem document_eval (o : Document s) :
   · exact map_to (persons_eval rfl) (fun _ _ => rfl)
   · exact map_to (a:=Code.fact) rfl (fun a _ => fact_eval a)
 
+def relativeStep : Prog :=
+  let dia := Build.andC Build.top first
+  let box := Build.orC (Build.neg Build.top) first
+  node tree.left (tests opcode 10 dia (tests opcode 11 box first)) second
+
+set_option maxHeartbeats 800000 in
+theorem relativeStep_eval (c : Concept s) :
+    sweep relativeStep.run (.num 0) (Code.concept c) = Code.concept (relative c) := by
+  have z : sweep relativeStep.run (.num 0) (.num 0) = .num 0 := rfl
+  have := Nat.log2_le_self 4
+  have := Nat.log2_le_self 5
+  have := Nat.log2_le_self 14
+  induction c <;> simp only [Code.concept,Enc.unary,Enc.leaf]
+  all_goals
+    first
+    | rename_i ih jh; refine sweep_node _ _ _ _ _ _ _ _ ih jh rfl ?_
+    | rename_i ih; refine sweep_node _ _ _ _ _ _ _ _ ih z rfl ?_
+    | refine sweep_node _ _ _ _ _ _ _ _ z z rfl ?_
+  all_goals
+    simp only [relative,Code.concept,Enc.leaf,Enc.unary,D.node,
+      D.seq,budget,D.tag,D.mass] <;> omega
+
+def applyRelative (c : Prog) := after (fold relativeStep) (both (num 0) c)
+
+theorem applyRelative_eval (c : Concept s) {x p} (h : Prog.run p x = Code.concept c) :
+    (applyRelative p).run x = Code.concept (relative c) := by
+  rw [applyRelative,run_after,run_both,h]
+  exact relativeStep_eval c
+
 def persistent :=
   let laws := map (persons copy.left)
     (inclusion Build.top (leaf 13 (both (tag 2) current)))
-  both copy.left (both (append laws copy.right.left) copy.right.right)
+  let visit := both current.left (map current.right (applyRelative current))
+  both copy.left (both (append laws (map copy.right.left visit)) (map copy.right.right visit))
 
 theorem persistent_eval (o : Document s) :
     persistent.run (Code.document o) = Code.document (persist o) := by
-  exact pair_congr rfl (pair_congr (app_eval (map_to (persons_eval rfl) (fun _ _ => rfl)) rfl) rfl)
+  refine pair_congr rfl (pair_congr (app_eval (map_to (persons_eval rfl)
+    (fun _ _ => rfl)) ?_) ?_)
+  · refine map_to (a:=Code.law) rfl ?_
+    intro l _
+    have p : Code.payload (relativeLaw l) = Code.payload l := by cases l <;> rfl
+    simp only [Code.law,p,relative_roots]
+    exact pair_congr rfl (map_to (a:=Code.concept) rfl (fun c _ => applyRelative_eval c rfl))
+  · refine map_to (a:=Code.fact) rfl ?_
+    intro a _
+    have p : Code.assertion (relativeFact a) = Code.assertion a := by cases a <;> rfl
+    simp only [Code.fact,p,relative_facts]
+    exact pair_congr rfl (map_to (a:=Code.concept) rfl (fun c _ => applyRelative_eval c rfl))
 
 def ask (p : Prog) : Kind → Prog
   | .consistency => p
@@ -141,6 +185,25 @@ theorem ask_eval {p x} (q : Ask s) (h : Prog.run p x = Code.question q) :
   | subclass c e =>
     rw [Ask.kind,ask,run_both,applyGuard_eval c (by rw [run_left,h]; rfl),
       applyGuard_eval e (by rw [run_right,h]; rfl)]
+    rfl
+
+def back (p : Prog) : Kind → Prog
+  | .consistency => p
+  | .satisfiability => applyRelative p
+  | .instanceOf => both p.left (applyRelative p.right)
+  | .subclass => both (applyRelative p.left) (applyRelative p.right)
+
+theorem back_eval {p x} (q : Ask s) (h : Prog.run p x = Code.question q) :
+    (back p q.kind).run x = Code.question (relativeAsk q) := by
+  cases q with
+  | consistency => exact h
+  | satisfiability c => exact applyRelative_eval c h
+  | instanceOf a c =>
+    rw [Ask.kind,back,run_both,run_left,h,applyRelative_eval c (by rw [run_right,h]; rfl)]
+    rfl
+  | subclass c e =>
+    rw [Ask.kind,back,run_both,applyRelative_eval c (by rw [run_left,h]; rfl),
+      applyRelative_eval e (by rw [run_right,h]; rfl)]
     rfl
 
 end ModalDL.Presence.Program

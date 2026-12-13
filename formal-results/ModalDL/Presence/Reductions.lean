@@ -46,8 +46,8 @@ def guardFile (f : InputFile) : InputFile := {f with document := compile f.docum
 def guarded (r : OWL.Problem) : OWL.Problem := ⟨guardFile r.toInputFile,question r.ask⟩
 
 theorem general (k : Kind) (agree : ∀ s (o : Document s), P s o →
-    ∀ (q : Ask s) u, q.answer (compile o) (d u) ↔ q.answer (compile o) (e u)) :
-    (witness P d l b k).Reduces (OWL.witness e l k) := by
+    ∀ (q : Ask s) u, Outer.answer (compile o) (d u) q ↔ Outer.answer (compile o) (e u) q) :
+    (witness P d l b k).Reduces (Outer.problem e l k) := by
   refine ⟨translate l k,?_⟩
   intro r h
   obtain ⟨⟨a,g,w⟩,u,_⟩ := h
@@ -77,8 +77,8 @@ theorem total_supplied {f : InputFile} (g : f.supplied l) : (totalFile f).suppli
 theorem total_consistent {f : InputFile} (g : f.consistent d) : consistent (totalFile f) d :=
   (persist_correct f.document .consistency _).mpr g
 
-def backward (l : Level) :=
-  both copy.left (both (replace l Program.persistent copy.right.left) copy.right.right)
+def backward (l : Level) (k : Kind) :=
+  both copy.left (both (replace l Program.persistent copy.right.left) (Program.back copy.right.right k))
 
 def internal (P : Short.Family) (d : Directories) (l : Level) (b : Bool) (k : Kind) : Decision :=
   ⟨OWL.Problem,OWL.Problem.code,fun r => r.legal l k ∧ P r.sig r.document ∧
@@ -86,13 +86,16 @@ def internal (P : Short.Family) (d : Directories) (l : Level) (b : Bool) (k : Ki
 
 theorem recover (k : Kind) (contains : ∀ s (o : Document s), Q s o → P s (persist o)) :
     (internal Q d l b k).Reduces (witness P d l b k) := by
-  refine ⟨backward l,?_⟩
+  refine ⟨backward l k,?_⟩
   intro r h
   obtain ⟨⟨a,g,w⟩,u,c⟩ := h
-  exact ⟨⟨totalFile r.toInputFile,r.ask⟩,⟨⟨a,persist_profile g,total_supplied w⟩,
-    contains _ _ u,fun e => total_consistent (c e)⟩,Compiler.pair_congr rfl
-      (Compiler.pair_congr (run w rfl (Program.persistent_eval _)) rfl),
+  have kind : (relativeAsk r.ask).kind = r.ask.kind := by cases r.ask <;> rfl
+  refine ⟨⟨totalFile r.toInputFile,relativeAsk r.ask⟩,⟨⟨kind.trans a,persist_profile g,total_supplied w⟩,
+    contains _ _ u,fun e => total_consistent (c e)⟩,?_,
     iff_of_eq (congrArg k.witness (propext (persist_correct _ _ _).symm))⟩
+  rw [←a]
+  exact Compiler.pair_congr rfl (Compiler.pair_congr (run w rfl (Program.persistent_eval _))
+    (Program.back_eval r.ask rfl))
 
 end Reduction
 end ModalDL.Presence

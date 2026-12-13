@@ -56,14 +56,16 @@ theorem truth (h : s.props=0) (e : DataMap) (f : Frame s d) (a : Expr s) (w x) :
     | dia => exact exists_congr fun u => exists_congr fun y => and_congr Iff.rfl (ih u y)
     | box => exact forall_congr' fun u => forall_congr' fun y => imp_congr Iff.rfl (ih u y)
 
-theorem transfer (h : s.props=0) (e : DataMap) (t : Input s) : Holds t d → Holds t e := by
-  rintro ⟨f,⟨g,u⟩,w,v⟩
+theorem transfer_at (h : s.props=0) (e : DataMap) (t : Input s) (f : Frame s d) :
+    (Valid t f ∧ ∃ w, Required (view f w) t.there) →
+      Valid t (changeMap e f) ∧ ∃ w, Required (view (changeMap e f) w) t.there := by
+  rintro ⟨⟨g,u⟩,w,v⟩
   have req (z : f.World) (l : List (Expr s)) (p : Required (view f z) l) :
       Required (view (changeMap e f) z) l := by
     intro a ha
     obtain ⟨x,hx⟩ := p a ha
     exact ⟨x,(truth h e f a z x).mpr hx⟩
-  refine ⟨changeMap e f,⟨fun z => ?_,req _ _ u⟩,w,req _ _ v⟩
+  refine ⟨⟨fun z => ?_,req _ _ u⟩,w,req _ _ v⟩
   refine ⟨(g z).roles,?_,?_,?_⟩
   · intro x a _
     cases a <;> intro v r <;> contradiction
@@ -74,6 +76,9 @@ theorem transfer (h : s.props=0) (e : DataMap) (t : Input s) : Holds t d → Hol
     intro t ht
     obtain ⟨_,u,_⟩ := m t ht
     contradiction
+
+theorem transfer (h : s.props=0) (e : DataMap) (t : Input s) : Holds t d → Holds t e :=
+  fun ⟨f,g⟩ => ⟨_,transfer_at h e t f g⟩
 
 theorem independent (h : s.props=0) (t : Input s) (d e : DataMap) :
     Holds t d ↔ Holds t e := ⟨transfer h _ _,transfer h _ _⟩

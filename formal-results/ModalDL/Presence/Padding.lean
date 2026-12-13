@@ -39,18 +39,18 @@ private theorem pad_edge (w) (r) (x y) (hx : live f w x) (hy : live f w y) :
     ((pad f).loc w).rel r x y ↔ (f.loc w).rel r x y := by
   rw [pad_rel,(pick f w).fix x hx,(pick f w).fix y hy]
 
-theorem pad_member (c : Concept s) (w x) :
-    member d (pad f) c w x ↔ member d f c w x := by
+theorem pad_body (c : Concept s) (w x) :
+    holdsAt d (pad f) c w x ↔ holdsAt d f c w x := by
   induction c generalizing w x with
   | top | bot | oneOf _ => rfl
   | atom i =>
     change (live f w x ∧ member d f (.atom i) w x) ↔ _
-    exact ⟨And.right,fun h => ⟨h.1,h⟩⟩
-  | neg _ ih => exact and_congr Iff.rfl (not_congr (ih _ _))
+    exact ⟨fun h => h.2.2,fun h => ⟨h.1,h.1,h⟩⟩
+  | neg _ ih => exact not_congr (ih _ _)
   | both _ _ ih jh => exact and_congr (ih _ _) (jh _ _)
   | either _ _ ih jh => exact or_congr (ih _ _) (jh _ _)
   | possible c ih | necessary c ih =>
-    simp only [member,pad_live,ih]
+    simp only [holdsAt,pad_live,ih]
     rfl
   | self r =>
     exact and_congr_right fun h => pad_edge f w r x x h h
@@ -59,21 +59,25 @@ theorem pad_member (c : Concept s) (w x) :
     intro hx
     exact and_congr_left (fun hy => pad_edge f w r x _ hx hy)
   | some r c ih =>
-    simp only [member,pad_live,ih]
+    simp only [holdsAt,pad_live,ih]
     exact and_congr_right fun hx => exists_congr fun y =>
-      and_congr_left fun hy => pad_edge f w r x y hx (present f c w y hy)
+      and_congr_left fun hy => pad_edge f w r x y hx hy.1
   | only r c ih =>
-    simp only [member,pad_live,ih]
+    simp only [holdsAt,pad_live,ih]
     refine and_congr_right fun hx => forall_congr' fun y => ⟨?_,?_⟩
     · exact fun h e hy => h ((pad_edge f w r x y hx hy).mpr e) hy
     · exact fun h e hy => h ((pad_edge f w r x y hx hy).mp e) hy
   | card op k r c ih =>
-    simp only [member,pad_live,ih]
+    simp only [holdsAt,pad_live,ih]
     exact and_congr_right fun hx => op.congr k fun y =>
-      and_congr_left fun hy => pad_edge f w r x y hx (present f c w y hy)
+      and_congr_left fun hy => pad_edge f w r x y hx hy.1
   | dataSome | dataOnly | dataValue | dataCard =>
-    simp only [member,pad_live,pad_row]
+    simp only [holdsAt,pad_live,pad_row]
     exact and_congr_right fun h => by rw [(pick f w).fix x h]
+
+theorem pad_member (c : Concept s) (w x) :
+    member d (pad f) c w x ↔ member d f c w x :=
+  and_congr Iff.rfl (pad_body ..)
 
 private theorem pad_path (w) (dom : Domains f) (rs) (x y) :
     walk ((pad f).loc w).rel rs x y →
@@ -154,17 +158,17 @@ theorem pad_fact (dom : Domains f) (a : Fact s) :
     apply (pad_row f f.point p ((f.loc f.point).name a) (d.literal i)).trans
     rw [(pick f f.point).fix _ (dom.2 a)]
 
-theorem pad_model (o : Document s) : Models o d f → (compile o).models d (pad f) := by
-  rw [setup]
-  rintro ⟨dom,laws,facts⟩
-  exact ⟨dom,fun w l hl => pad_law f dom w l (laws w l hl),
+theorem pad_model (o : Document s) : Models o d f → Outer.model (compile o) d (pad f) := by
+  rw [Outer.model,setup]
+  rintro ⟨shared,dom,laws,facts⟩
+  exact ⟨shared,dom,fun w l hl => pad_law f dom w l (laws w l hl),
     fun a ha => (pad_fact f dom a).mp (facts a ha)⟩
 
 end Padding
 
 /-- The public and compiled inputs agree on all four Boolean problems. -/
 theorem compile_correct (o : Document s) (q : Ask s) (d : Directory) :
-    (question q).answer (compile o) d ↔ answer o d q := by
+    Outer.answer (compile o) d (question q) ↔ answer o d q := by
   have put (f : Frame s d.map) (c : Concept s) (w x) :
       truth d (pad f) (guard c) w x ↔ member d f c w x :=
     (guard_truth _ _ _ _).trans (pad_member f c w x)

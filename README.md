@@ -87,8 +87,9 @@ In older Manchester files and queries, change the operator `possible` to `possib
 | `possibly A and B` | The object is currently a `B` and can be an `A`. |
 | `possibly (A and B)` | It is both an `A` and a `B` in a single accessible world. |
 | `possibly A and possibly B` | It satisfies each class somewhere. The witnesses may be different worlds. |
-| `necessarily (A or B)` | Wherever it exists in the accessible worlds, it satisfies at least one of the two classes. |
-| `necessarily not A` | It cannot be an `A`. |
+| `necessarily (A or B)` | It satisfies at least one of the two classes at every accessible world. |
+| `necessarily not A` | It cannot be an `A`. It may be absent at some worlds. |
+| `possibly (not owl:Thing)` | It is present here and can be absent at another world. |
 
 In [RDF](https://www.w3.org/TR/owl2-mapping-to-rdf/), each modal expression is a class blank node with exactly one operand. The extension predicates are `http://www.w3.org/2002/07/owl#possibilityOf` and `http://www.w3.org/2002/07/owl#necessityOf`. They require a modal-aware parser.
 
@@ -121,7 +122,24 @@ To require `lab` to exist at every accessible world, add `owl:Thing SubClassOf o
 
 ### Modal operators
 
-For an object `x` in the current world, `possibly C` holds when `x` belongs to `C` in some accessible world. Both reasoners use reflexive and transitive accessibility. Modal DL also requires symmetry, so every world reachable from the actual world sees the same collection of worlds. Its `necessarily C` holds when `x` belongs to `C` at **every accessible world where it exists**. The following laws hold in Modal DL.
+Both reasoners use reflexive and transitive accessibility. Modal DL also requires symmetry, so every world reachable from the actual world sees the same collection of worlds.
+
+In **Modal DL**, `owl:Thing` is the set of objects present at a world. **Negation takes the complement in the union of all the worlds’ domains.** For example, if the actual domain is `{station, lab}` and the other domain is `{station}`, then `not owl:Thing` contains the lab at the other world.
+
+`possibly C` tests whether the same object satisfies `C` in some accessible world. `necessarily C` tests every accessible world. Both operators evaluate `C` even where the object is absent. Inclusions compare only objects present at the world being checked, and satisfiability requires a present witness at the actual world.
+
+```sh
+./modalowl --dl satisfiable examples/weather.omn 'not owl:Thing'              # false
+./modalowl --dl satisfiable examples/weather.omn 'possibly (not owl:Thing)'   # true
+./modalowl --dl instance examples/presence.omn lab 'possibly (not owl:Thing)' # true
+./modalowl --dl instance examples/presence.ttl lab 'necessarily Module'        # false
+```
+
+In Protégé, `not owl:Thing` and `owl:Nothing` are equivalent on present objects. You can still distinguish them inside a modality. For example, `possibly (not owl:Thing)` can have instances, while `possibly owl:Nothing` is always empty. Defining a named class `Absent EquivalentTo not owl:Thing` also makes `possibly Absent` empty, since named classes contain only present objects.
+
+To distinguish an object that exists without being a `Module` from one that is absent, use `possibly (owl:Thing and not Module)`. To require every object to persist, add `owl:Thing SubClassOf necessarily owl:Thing`.
+
+The following laws hold for local class comparisons in Modal DL.
 
 | Law | Entailment or equivalence |
 | --- | --- |
@@ -129,7 +147,7 @@ For an object `x` in the current world, `possibly C` holds when `x` belongs to `
 | Reflexivity | `necessarily C ⊑ C ⊑ possibly C` |
 | Repetition | `possibly possibly C ≡ possibly C` and `necessarily necessarily C ≡ necessarily C` |
 | S5 | `necessarily possibly C ≡ possibly C` and `possibly necessarily C ≡ necessarily C` |
-| Rigidity | `possibly {a} ≡ {a} ≡ necessarily {a}` |
+| Rigid identity | `possibly {a} ≡ {a}` and `necessarily {a} ≡ {a} and necessarily owl:Thing` |
 
 Class inclusions, equivalences, disjointness, property laws, keys and datatype definitions hold in every accessible world. The [OWL 2 DL global restrictions](https://www.w3.org/TR/owl2-syntax/#Global_Restrictions_on_Axioms_in_OWL_2_DL) still apply. For example, a symmetric role can occur in a qualified count if simple, while a transitive role cannot. The reasoner checks the imports closure and query expressions and reports profile violations. SWRL rules are outside the profile. The [DL paper, §5](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=9) specifies the regularity condition on role chains used for the complexity bounds.
 
@@ -176,7 +194,9 @@ Under the open-world assumption, a missing fact can be unknown. To check a posit
 
 ### Necessary facts and keys
 
-An assertion of `necessarily C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires a North edge wherever the train exists. This also requires North to exist at each such world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
+The inclusion `{a} SubClassOf C` requires membership wherever `a` is present. In Modal DL this is equivalent to asserting `necessarily (not owl:Thing or C)` about `a`. An assertion of `necessarily C` also tests `C` where `a` is absent. For a named class such as `Module` this requires `a` to persist.
+
+For example, `{train} SubClassOf at value north` requires a North edge wherever the train exists. This also requires North to exist at each such world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
 
 **Keys remain necessary.** A key compares present named subjects within each accessible world. A shared object value must also be present and named there. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
 
@@ -196,7 +216,7 @@ The [compiler](protege/src/main/java/org/modalowl/Compiler.java) translates moda
 
 When the laws and query permit it, a fresh reflexive, symmetric, transitive counterpart property implements `possibly` with `some` and `necessarily` with `only`. The property never enters a count or a self restriction. This is sufficient for many ontologies, including the weather example.
 
-Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possibly {a}`. The general procedure shares the equality of names across worlds and the truth of modal subexpressions across occurrences of each object. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
+Rigid nominals, keys and the universal role need extra care. The general procedure first checks separate worlds for compatible witnesses. It can accept these witnesses when missing unnamed objects can safely be absent. Otherwise it [checks worlds together](protege/src/main/java/org/modalowl/SharedWorlds.java) over shared identities. For example, two distinct objects that both satisfy `necessarily owl:Thing` must fit in every world. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
 
 The [two-successor example](examples/successors.omn) from the [Modal DL paper, Example 4](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=8) requires two distinct successors in `A`. They can share the same possibilities without counting as one object.
 

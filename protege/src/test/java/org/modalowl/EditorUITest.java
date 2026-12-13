@@ -121,6 +121,11 @@ public final class EditorUITest {
                         "actual instance after switching to " + name);
                     require(reasoner.getSubClasses(back,false).containsEntity(child) == name.equals("Modal DL"),
                         "packaged S4/S5 distinction for " + name);
+                    if (name.equals("Modal DL")) {
+                        require(!reasoner.isSatisfiable(language.parse("not owl:Thing"))
+                            && reasoner.isSatisfiable(language.parse("possibly (not owl:Thing)")),
+                            "the installed DL reasoner distinguishes absence from possible absence");
+                    }
                     if (startInBackground) {
                         OWLAxiom law = model.getOWLDataFactory().getOWLSubClassOfAxiom(child,language.parse("possibly Adult"));
                         OWLOntology active = model.getActiveOntology();
@@ -394,6 +399,9 @@ public final class EditorUITest {
                 "built-in class editor tabs");
             setModalText(field,"necessarily C");
             require(field.isWellFormed() && necessaryC.equals(editor.getEditedObject()),"first use of necessarily");
+            setModalText(field,"possibly (not owl:Thing)");
+            OWLClassExpression canVanish = ModalOWL.possible(df.getOWLObjectComplementOf(df.getOWLThing()));
+            require(field.isWellFormed() && canVanish.equals(editor.getEditedObject()),"possible absence in the editor");
             setModalText(field,"possibly C");
             require(field.isWellFormed() && possibleC.equals(editor.getEditedObject()),"SubClass Of input");
             editor.getHandler().handleEditingFinished(editor.getEditedObjects());

@@ -43,10 +43,17 @@ theorem recover_flat (t : Input s) (c : Cluster ((compile t).problem d))
   exact (c.diamond v y i).trans (exists_congr (fun u => exists_congr fun z =>
     and_congr Iff.rfl (ih u z)))
 
-theorem restore (t : Input s) (c : Cluster ((compile t).problem d)) : Holds t d := by
+/-- Every represented identity has a coordinate at every world. Its
+membership in a designated presence class may still vary. -/
+def Frame.Shared (f : Frame s d) :=
+  ∀ w x v, ∃ y, f.id w x = f.id v y
+
+theorem restore_at (t : Input s) (c : Cluster ((compile t).problem d)) :
+    let f := recover (compile t) d c
+    Valid t f ∧ ∃ w, Required (view f w) t.there := by
   let f := recover (compile t) d c
   have truth (a) (h : a ∈ t.roots) (w) := recover_flat t c a (root_occurs _ _ h) w
-  refine ⟨f,⟨?_,?_⟩,c.witness,?_⟩
+  refine ⟨⟨?_,?_⟩,c.witness,?_⟩
   · intro w
     exact (map_laws t (f.loc w) (view f w) (flat (table t)) (plain (c.state w).val)
       (fun a h => truth a h w)).mp (c.state w).property
@@ -54,6 +61,9 @@ theorem restore (t : Input s) (c : Cluster ((compile t).problem d)) : Holds t d 
       (fun _ h => truth _ (t.here_mem h) _)).mp c.here
   · exact (map_req t.there (view f c.witness) (flat (table t)) (plain (c.state c.witness).val)
       (fun _ h => truth _ (t.there_mem h) _)).mp c.there
+
+theorem restore (t : Input s) (c : Cluster ((compile t).problem d)) : Holds t d :=
+  ⟨_,restore_at t c⟩
 
 /-- Interpret labels by truth in the given modal frame. This assignment
 is used to prove completeness, never to search for a model. -/
@@ -68,9 +78,10 @@ theorem mark_true (tab : List (Expr s)) (f : Frame s d) (c : Expr s)
   exact flat_spec tab f (fun v => (mark tab f v).bits)
     (fun i u y _ => by simp only [mark,decide_eq_true_iff]) c ok w x
 
-theorem expand (t : Input s) (h : Holds t d) :
-    Nonempty (Cluster ((compile t).problem d)) := by
-  obtain ⟨f,⟨laws,here⟩,u,there⟩ := h
+theorem expand_at (t : Input s) (f : Frame s d)
+    (h : Valid t f ∧ ∃ w, Required (view f w) t.there) :
+    ∃ c : Cluster ((compile t).problem d), f.Shared → (recover (compile t) d c).Shared := by
+  obtain ⟨⟨laws,here⟩,u,there⟩ := h
   let l := mark (table t) f
   have truth (a) (ha : a ∈ t.roots) := mark_true (table t) f a (root_occurs _ _ ha)
   have good (w) : Laws (compile t).task (l w).loc (plain (l w)) :=
@@ -90,12 +101,17 @@ theorem expand (t : Input s) (h : Holds t d) :
     witness := u
     there := (map_req t.there (view f u) (flat (table t)) (plain (l u))
       (fun _ ha => truth _ (t.there_mem ha) _)).mpr there
-  }⟩
+  },fun g => g⟩
   intro w x i
   change (mark (table t) f w).bits x i = true ↔ _
   simp only [mark,decide_eq_true_iff]
   exact exists_congr fun v => exists_congr fun y => and_congr Iff.rfl
     (mark_true (table t) f _ (entry_occurs t i) v y).symm
+
+theorem expand (t : Input s) (h : Holds t d) :
+    Nonempty (Cluster ((compile t).problem d)) := by
+  obtain ⟨f,hf⟩ := h
+  exact ⟨(expand_at t f hf).choose⟩
 
 theorem compile_correct (t : Input s) (d : DataMap) :
     Holds t d ↔ Nonempty (Cluster ((compile t).problem d)) := by

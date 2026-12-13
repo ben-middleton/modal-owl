@@ -15,11 +15,16 @@ theorem roles (o : Document s) :
 
 private def safe (S : Role s → Prop) (c : Concept s) := ∀ t ∈ c.parts, t.safeAt S
 
-private theorem guard_safe (S : Role s → Prop) (c : Concept s) :
-    safe S (guard c) ↔ safe S c := by
-  induction c <;> simp only [guard,whenHere,E,safe,Concept.parts,List.forall_mem_cons,
+private theorem body_safe (S : Role s → Prop) (c : Concept s) :
+    safe S (body c) ↔ safe S c := by
+  induction c <;> simp only [body,whenHere,E,safe,Concept.parts,List.forall_mem_cons,
     List.not_mem_nil,false_implies,implies_true,and_true,List.forall_mem_append,Concept.safeAt,
     true_and] at * <;> simp_all
+
+private theorem guard_safe (S : Role s → Prop) (c : Concept s) :
+    safe S (guard c) ↔ safe S c := by
+  rw [←body_safe S c]
+  simp [guard,E,safe,Concept.parts,Concept.safeAt]
 
 private theorem lower_safe (S : Role s → Prop) (inv : ∀ r, S (Role.inv r) ↔ S r) (l : Law s)
     (ok : l.simple S) (hs : ∀ c ∈ l.roots, safe S c) :

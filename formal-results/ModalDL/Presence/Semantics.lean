@@ -1,10 +1,9 @@
 import ModalDL.OWL.Questions
 
-/-! Public S5 semantics on a cluster. A local carrier supplies coordinates
-for the objects present there and for any missing rigid identities. Atom
-zero records the domain, and source predicate i uses coordinate i+1.
-All quantification over objects in OWL is restricted to the domain.
-Person.inr positions represent local witnesses in the decoded document. -/
+/-! An S5 cluster has a shared identity space and nonempty local
+domains. Predicate zero records presence. An object can satisfy a Boolean
+or modal operand even at a world where it is absent. Inclusion tests,
+class witnesses, property endpoints and key participants are local. -/
 namespace ModalDL.Presence
 open DL OWL
 variable {s : Sig} {d : Directory}
@@ -15,46 +14,79 @@ def Domains {dm} (f : Frame s dm) :=
   (∀ w, ∃ x, live f w x) ∧
   (∀ a : Person s, live f f.point ((f.loc f.point).name a))
 
-def member (d : Directory) (f : Frame s d.map) :
+def holdsAt (d : Directory) (f : Frame s d.map) :
     Concept s → (w : f.World) → (f.loc w).Obj → Prop
   | .top, w, x => live f w x
   | .bot, _, _ => False
   | .atom i, w, x => live f w x ∧ (f.loc w).atom (i+1) x
   | .oneOf as, w, x => live f w x ∧ ∃ a ∈ as, x = (f.loc w).name a
-  | .neg c, w, x => live f w x ∧ ¬member d f c w x
-  | .both c e, w, x => member d f c w x ∧ member d f e w x
-  | .either c e, w, x => member d f c w x ∨ member d f e w x
-  | .some r c, w, x => live f w x ∧ ∃ y, (f.loc w).rel r x y ∧ member d f c w y
-  | .only r c, w, x => live f w x ∧ ∀ y, (f.loc w).rel r x y → live f w y → member d f c w y
+  | .neg c, w, x => ¬holdsAt d f c w x
+  | .both c e, w, x => holdsAt d f c w x ∧ holdsAt d f e w x
+  | .either c e, w, x => holdsAt d f c w x ∨ holdsAt d f e w x
+  | .some r c, w, x => live f w x ∧ ∃ y, (f.loc w).rel r x y ∧ live f w y ∧ holdsAt d f c w y
+  | .only r c, w, x => live f w x ∧ ∀ y, (f.loc w).rel r x y → live f w y → holdsAt d f c w y
   | .value r a, w, x => live f w x ∧ (f.loc w).rel r x ((f.loc w).name a) ∧ live f w ((f.loc w).name a)
   | .self r, w, x => live f w x ∧ (f.loc w).rel r x x
-  | .card op k r c, w, x => live f w x ∧ op.holds k (fun y => (f.loc w).rel r x y ∧ member d f c w y)
+  | .card op k r c, w, x => live f w x ∧ op.holds k (fun y => (f.loc w).rel r x y ∧ live f w y ∧ holdsAt d f c w y)
   | .dataSome p r, w, x => live f w x ∧ ∃ v, (f.loc w).row x p v ∧ d.mem r v
   | .dataOnly p r, w, x => live f w x ∧ ∀ v, (f.loc w).row x p v → d.mem r v
   | .dataValue p i, w, x => live f w x ∧ (f.loc w).row x p (d.literal i)
   | .dataCard op k p r, w, x => live f w x ∧ op.holds k (fun v => (f.loc w).row x p v ∧ r.accepts d v)
-  | .possible c, w, x => live f w x ∧ ∃ u y, f.id w x = f.id u y ∧ member d f c u y
-  | .necessary c, w, x => live f w x ∧ ∀ u y, f.id w x = f.id u y → live f u y → member d f c u y
+  | .possible c, w, x => ∃ u y, f.id w x = f.id u y ∧ holdsAt d f c u y
+  | .necessary c, w, x => ∀ u y, f.id w x = f.id u y → holdsAt d f c u y
+
+/-- The union of the local domains, expressed in rigid identities.
+Unused coordinates of a solver model contribute no objects. -/
+def somewhere {dm} (f : Frame s dm) (i : f.ID) :=
+  ∃ w x, f.id w x = i ∧ live f w x
+
+def extension (d : Directory) (f : Frame s d.map) (c : Concept s) (w) (i : f.ID) :=
+  somewhere f i ∧ ∃ x, f.id w x = i ∧ holdsAt d f c w x
+
+theorem complement (f : Frame s d.map) (total : f.Shared) (c : Concept s) (w i) :
+    extension d f (.neg c) w i ↔ somewhere f i ∧ ¬extension d f c w i := by
+  constructor
+  · rintro ⟨dom,x,hx,h⟩
+    refine ⟨dom,?_⟩
+    rintro ⟨_,y,hy,g⟩
+    exact h (f.inj w y x (hy.trans hx.symm) ▸ g)
+  · rintro ⟨dom,h⟩
+    obtain ⟨u,x,rfl,hx⟩ := dom
+    have dom : somewhere f (f.id u x) := ⟨u,x,rfl,hx⟩
+    obtain ⟨y,e⟩ := total u x w
+    exact ⟨dom,y,e.symm,fun g => h ⟨dom,y,e.symm,g⟩⟩
+
+/-- The local test applied at class axioms, facts, keys and queries. -/
+def member (d : Directory) (f : Frame s d.map) (c : Concept s) (w x) :=
+  live f w x ∧ holdsAt d f c w x
 
 theorem present (f : Frame s d.map) (c : Concept s) (w x) (h : member d f c w x) :
-    live f w x := by
-  induction c <;> simp only [member] at h
-  all_goals first | exact h | exact h.1 | contradiction | apply_assumption; exact h.1 | exact h.elim ‹_› ‹_›
+    live f w x := h.1
+
+theorem local_extension (f : Frame s d.map) (c : Concept s) (w x) :
+    member d f c w x ↔ live f w x ∧ extension d f c w (f.id w x) := by
+  constructor
+  · exact fun ⟨hx,h⟩ => ⟨hx,⟨w,x,rfl,hx⟩,x,rfl,h⟩
+  · exact fun ⟨hx,_,y,e,h⟩ => ⟨hx,f.inj w _ _ e ▸ h⟩
 
 theorem universal_nominal (f : Frame s d.map) (w x a) :
     member d f (.some .top (.oneOf [a])) w x ↔ live f w x ∧ live f w ((f.loc w).name a) := by
-  simp [member,Local.rel,Role.eval]
+  simp [member,holdsAt,Local.rel,Role.eval]
 
 theorem modal_nominal (f : Frame s d.map) (w x a) :
     let one : Concept s := .oneOf [.inl a]
     (member d f (.possible one) w x ↔ member d f one w x) ∧
-    (member d f (.necessary one) w x ↔ member d f one w x) := by
-  simp only [member,List.mem_singleton,exists_eq_left]
-  refine ⟨⟨?_,fun h => ⟨h.1,w,x,rfl,h⟩⟩,⟨fun h => h.2 w x rfl h.1,?_⟩⟩
-  · rintro ⟨hx,u,_,e,_,rfl⟩
+    (member d f (.necessary one) w x ↔
+      member d f one w x ∧ member d f (.necessary .top) w x) := by
+  simp only [member,holdsAt,List.mem_singleton,exists_eq_left,and_self,and_self_left]
+  constructor
+  · refine ⟨?_,fun ⟨h,e⟩ => ⟨h,w,x,rfl,h,e⟩⟩
+    rintro ⟨hx,u,_,e,_,rfl⟩
     exact ⟨hx,f.inj w _ _ (e.trans (f.rigid u w a))⟩
-  · rintro ⟨hx,rfl⟩
-    exact ⟨hx,fun u y e hy => ⟨hy,f.inj u _ _ (e.symm.trans (f.rigid w u a))⟩⟩
+  · constructor
+    · exact fun ⟨hx,h⟩ => ⟨⟨hx,(h w x rfl).2⟩,hx,fun u y e => (h u y e).1⟩
+    · rintro ⟨⟨hx,rfl⟩,_,h⟩
+      exact ⟨hx,fun u y e => ⟨h u y e,f.inj u _ _ (e.symm.trans (f.rigid w u a))⟩⟩
 
 def path {dm} (f : Frame s dm) (w : f.World) :=
   walk (fun r x y => live f w x ∧ (f.loc w).rel r x y ∧ live f w y)
@@ -108,7 +140,7 @@ def fact (d : Directory) (f : Frame s d.map) : Fact s → Prop
   | .datum b a p i => (f.loc f.point).row ((f.loc f.point).name a) p (d.literal i) ↔ b = true
 
 def Models (o : Document s) (d : Directory) (f : Frame s d.map) :=
-  Domains f ∧ (∀ w, ∀ l ∈ o.laws, law d f w l) ∧ (∀ a ∈ o.facts, fact d f a)
+  f.Shared ∧ Domains f ∧ (∀ w, ∀ l ∈ o.laws, law d f w l) ∧ (∀ a ∈ o.facts, fact d f a)
 
 def answer (o : Document s) (d : Directory) : Ask s → Prop
   | .consistency => ∃ f, Models o d f

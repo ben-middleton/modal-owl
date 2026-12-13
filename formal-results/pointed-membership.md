@@ -1,6 +1,6 @@
-# Actual assertions and necessary laws in ModalOWL
+# Actual assertions and necessary laws in Modal EL
 
-ModalOWL evaluates an ontology at a world. Class and property assertions describe that world. A subclass axiom constrains every accessible world. The [paper](papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
+Modal EL evaluates an ontology at a world. For Modal DL, see [negation and modal operators across varying domains](local-domains.md). Class and property assertions describe that world. A subclass axiom constrains every accessible world. The [paper](papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=9) proves that each individual decision reduces to **one** query in an auxiliary logic with laws at every world. This note describes the translation, the computational bounds, and the direct implementation.
 
 ## Truth at a world
 

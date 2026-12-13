@@ -47,18 +47,24 @@ open Address DL
 structure Bundle (t : Flat s m) (d : DataMap) where
   state : Code s.names m → t.State d
   good : Family.Complete (p:=t.problem d) state
+  chosen : ∀ c, (state c).val.loc.Obj
+  -- In the shared-domain construction a digit step transports *every*
+  -- identity. The occurrence-only construction just links the centres.
+  next : ∀ i c, (state c).val.loc.Obj → (state (full i c)).val.loc.Obj
+  next_chosen : ∀ i c, next i c (chosen c) = chosen (full i c)
 
 namespace Bundle
 variable {s : Sig} {m : Nat} {d : DataMap} {t : Flat s m} (b : Bundle t d)
 abbrev Index (s : Sig) (m : Nat) := Code s.names m
 
 noncomputable def ofSamples {diag} (z : Samples (t.problem d) diag) : Bundle t d :=
-  ⟨fun c => z.state (read c), (Family.ofSamples z).pull read (fun w => ⟨write w,read_write w⟩)⟩
+  ⟨fun c => z.state (read c), (Family.ofSamples z).pull read (fun w => ⟨write w,read_write w⟩),
+    fun _ => Classical.choice (Local.inhabited _),fun _ _ _ => Classical.choice (Local.inhabited _),
+    fun _ _ => rfl⟩
 
 abbrev world (c : Index s m) := (b.state c).val
 abbrev Obj := (c : Index s m) × (b.world c).loc.Obj
 
-noncomputable def chosen (c) := Classical.choice (b.world c).loc.inhabited
 noncomputable def root (c : Index s m) : b.Obj := ⟨c,b.chosen c⟩
 def person (c : Index s m) (a : Person s) : b.Obj := ⟨c,(b.world c).loc.name a⟩
 
@@ -80,7 +86,7 @@ noncomputable def edge : Letter s m → b.Obj → b.Obj → Prop
   | .zone, x, y => x.fst = y.fst
   | .home, x, y => y = b.root x.fst
   | .spoke a, x, y => x = b.root x.fst ∧ y = b.person x.fst a
-  | .step i, x, y => y = b.root (full i x.fst)
+  | .step i, x, y => x.fst i = false ∧ y = ⟨full i x.fst,b.next i x.fst x.snd⟩
   | .witness _, x, y => Similar (b.world x.fst) (b.world y.fst) x.snd y.snd
 
 noncomputable def field : Field s → b.Obj → d.Val → Prop
@@ -106,7 +112,7 @@ noncomputable def model : Model s m d where
   exact Bool.eq_iff_iff.mpr (bit_true b.model x i)
 
 theorem layout : Layout b.model := by
-  refine ⟨fun x => ⟨b.root x.fst,rfl,rfl⟩,?_,?_,fun _ _ _ _ e f => Eq.trans e (Eq.symm f),
+  refine ⟨fun x => ⟨b.root x.fst,rfl,rfl⟩,?_,?_,fun _ _ _ _ e f => Eq.trans e.2 (Eq.symm f.2),
     ?_,?_,fun _ _ _ _ e f => Eq.trans e.2 (Eq.symm f.2),fun _ _ _ e => e.1,
     fun a x hx => ⟨b.person x.fst a,hx,rfl⟩,?_⟩
   · intro x y z e f
@@ -119,14 +125,16 @@ theorem layout : Layout b.model := by
   · intro i x hx bit
     rw [b.code] at bit
     refine ⟨b.root (erase i x.fst),?_,rfl,?_⟩
-    · change x = b.root (full i (erase i x.fst))
+    · refine ⟨(erase_iff i x.fst _).mp rfl |>.1,?_⟩
+      change x = ⟨full i (erase i x.fst),b.next i _ (b.chosen _)⟩
+      rw [b.next_chosen]
+      change x = b.root (full i (erase i x.fst))
       rw [full_erase i _ bit]
       exact hx
     · rw [b.code]
       exact (erase_iff i x.fst _).mp rfl |>.1
   · intro i j ne x y e
-    change y = b.root (full i x.fst) at e
-    subst y
+    obtain ⟨_,rfl⟩ := e
     rw [b.code,b.code]
     exact (if_neg ne : (if j = i then true else x.fst j) = _).symm
   · intro r hr x y e

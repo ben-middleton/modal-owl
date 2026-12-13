@@ -19,6 +19,7 @@ final class Compiler {
     final Set<OWLNamedIndividual> names = new TreeSet<>();
     final boolean independent;
     final Presence domain;
+    final List<OWLAxiom> padding = new ArrayList<>();
     final Map<OWLClassExpression,OWLClass> diamonds = new LinkedHashMap<>();
     private final Map<OWLClassExpression,OWLClassExpression> terms = new HashMap<>();
     private final String prefix = "urn:modalowl:" + UUID.randomUUID() + ":";
@@ -40,7 +41,7 @@ final class Compiler {
         independent = !signature.contains(DF.getOWLTopObjectProperty())
             && queries.stream().allMatch(c -> c.getIndividualsInSignature().isEmpty())
             && axioms.stream().noneMatch(Compiler::couplesWorlds);
-        domain = new Presence(names.isEmpty() ? null : IRI.create(prefix+"present"),signature,laws);
+        domain = new Presence(IRI.create(prefix+"present"),signature,laws);
         // The whole signature, including declarations and query-only names,
         // occurs at the actual world. Other worlds have their own domain.
         for (OWLNamedIndividual a : names) actual.add(DF.getOWLClassAssertionAxiom(domain.present,a));
@@ -61,7 +62,17 @@ final class Compiler {
             laws.add(DF.getOWLTransitiveObjectPropertyAxiom(counterpart));
         }
         // Reflexivity. The converse needs a witness, possibly in another world.
-        diamonds.forEach((operand,label) -> laws.add(DF.getOWLSubClassOfAxiom(operand,label)));
+        diamonds.forEach((operand,label) -> {
+            laws.add(DF.getOWLSubClassOfAxiom(operand,label));
+            // The separate-world shortcut can complete a missing anonymous
+            // identity by absence only if the new slot respects this label.
+            OWLClassExpression absent = translation.absent(operand);
+            if (!absent.isOWLNothing()) {
+                OWLClassExpression allowed = names.isEmpty() ? label
+                    : DF.getOWLObjectUnionOf(label,DF.getOWLObjectOneOf(names));
+                padding.add(DF.getOWLSubClassOfAxiom(absent,allowed));
+            }
+        });
     }
 
     private static boolean couplesWorlds(OWLAxiom a) {
@@ -123,6 +134,26 @@ final class Compiler {
             else super.visit(c);
         }
 
+        // Evaluate a translated operand on an absent anonymous slot.
+        // Modal symbols retain their shared truth. Every ordinary property
+        // restriction is inside its own presence guard.
+        private OWLClassExpression absent(OWLClassExpression c) {
+            if (c.isOWLThing() || symbols.containsValue(c)) return c;
+            if (c instanceof OWLObjectComplementOf)
+                return not(absent(((OWLObjectComplementOf)c).getOperand()));
+            if (!(c instanceof OWLNaryBooleanClassExpression)) return DF.getOWLNothing();
+            boolean and = c instanceof OWLObjectIntersectionOf;
+            Set<OWLClassExpression> parts = new LinkedHashSet<>();
+            for (OWLClassExpression child : ((OWLNaryBooleanClassExpression)c).getOperands()) {
+                OWLClassExpression x = absent(child);
+                if (and ? x.isOWLNothing() : x.isOWLThing()) return x;
+                if (!x.isOWLThing() && !x.isOWLNothing()) parts.add(x);
+            }
+            if (parts.isEmpty()) return and ? DF.getOWLThing() : DF.getOWLNothing();
+            if (parts.size() == 1) return parts.iterator().next();
+            return and ? DF.getOWLObjectIntersectionOf(parts) : DF.getOWLObjectUnionOf(parts);
+        }
+
         private void operator(OWLQuantifiedObjectRestriction expression, boolean box) {
             OWLClass known = symbols.get(expression);
             if (known != null) { setLastObject(known); return; }
@@ -133,10 +164,10 @@ final class Compiler {
                 return;
             }
             // In S5 a modal formula already has the same truth value at
-            // every occurrence of this object. Rigid nominals do too.
+            // every world, including those where this object is absent.
             OWLClassExpression positive = local instanceof OWLObjectComplementOf ? not(local) : local;
             boolean invariant = positive.isOWLThing() || positive.isOWLNothing()
-                || positive instanceof OWLObjectOneOf || symbols.containsValue(positive);
+                || symbols.containsValue(positive);
             OWLClassExpression meaning = local;
             if (!invariant) {
                 OWLClass label = diamonds.computeIfAbsent(box ? not(local) : local,key -> fresh());

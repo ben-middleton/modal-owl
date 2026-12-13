@@ -91,7 +91,7 @@ final class S5Test {
     }
 
     // The two-successor example from the DL paper. A nominal in the
-    // query forces the general diagram search even though the input
+    // query forces the joint world test even though the input
     // alone admits the counterpart translation.
     private static void countedSuccessors() throws Exception {
         OWLOntology o = manager().loadOntologyFromOntologyDocument(new File("examples/successors.omn"));
@@ -120,7 +120,8 @@ final class S5Test {
         OWLReasoner disjoint = new ReasonerInfo.Factory().createReasoner(m.createOntology(Set.of(
             df.getOWLDisjointClassesAxiom(one,necessary(one),A))));
         try {
-            require(!disjoint.isConsistent(),"do not merge disjoint operands when simplifying a rigid box");
+            require(disjoint.isConsistent() && disjoint.isEntailed(fact(possible(not(df.getOWLThing())))),
+                "a rigid name can be absent, making its necessary nominal empty");
         } finally { disjoint.dispose(); }
         OWLOntology o = m.createOntology(Set.of(fact(A),fact(possible(not(A))),fact(necessary(or(A,B))),
             df.getOWLDisjointClassesAxiom(A,B),df.getOWLDeclarationAxiom(b)));

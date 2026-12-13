@@ -99,8 +99,13 @@ final class PropertyTest {
         r = ModalOWL.reasonerFactory().createNonBufferingReasoner(o);
         try {
             require(!r.isEntailed(key),"a key may fail outside the singleton point");
-            m.addAxiom(o,df.getOWLClassAssertionAxiom(necessary(singleton),a));
-            require(!r.isEntailed(key),"the singleton condition leaves worlds without a unconstrained");
+            m.addAxiom(o,df.getOWLClassAssertionAxiom(necessary(df.getOWLObjectUnionOf(
+                df.getOWLObjectComplementOf(df.getOWLThing()),singleton)),a));
+            require(!r.isEntailed(key),"a guarded singleton condition leaves worlds without a unconstrained");
+            OWLAxiom required = df.getOWLClassAssertionAxiom(necessary(singleton),a);
+            m.addAxiom(o,required);
+            require(r.isEntailed(key),"unconditional necessity requires a at every singleton world");
+            m.removeAxiom(o,required);
             m.addAxiom(o,df.getOWLSubClassOfAxiom(df.getOWLThing(),
                 df.getOWLObjectSomeValuesFrom(df.getOWLTopObjectProperty(),df.getOWLObjectOneOf(a))));
             require(r.isEntailed(key),"an everywhere singleton forces every key");

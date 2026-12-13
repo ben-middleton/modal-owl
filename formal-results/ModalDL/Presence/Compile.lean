@@ -1,8 +1,8 @@
 import ModalDL.Presence.Semantics
+import ModalDL.Outer.Questions
 
-/-! Guard every new object position, including both ends of a modal
-step. Universal tests skip absent slots. All source names and point
-witnesses are present together at the point. -/
+/-! Modal operands and Boolean connectives use the shared carrier.
+Guard only the public test, local predicates and role endpoints. -/
 namespace ModalDL.Presence
 open DL OWL
 variable {s : Sig} {d : Directory}
@@ -10,21 +10,23 @@ variable {s : Sig} {d : Directory}
 def E : Concept s := .atom 0
 def whenHere (c : Concept s) : Concept s := .neg (.both E (.neg c))
 
-def guard : Concept s → Concept s
+def body : Concept s → Concept s
   | .top => E
   | .bot => .bot
   | .atom i => .both E (.atom (i+1))
   | .oneOf as => .both E (.oneOf as)
-  | .neg c => .both E (.neg (guard c))
-  | .both c e => .both (guard c) (guard e)
-  | .either c e => .either (guard c) (guard e)
-  | .some r c => .both E (.some r (guard c))
-  | .only r c => .both E (.only r (whenHere (guard c)))
+  | .neg c => .neg (body c)
+  | .both c e => .both (body c) (body e)
+  | .either c e => .either (body c) (body e)
+  | .some r c => .both E (.some r (.both E (body c)))
+  | .only r c => .both E (.only r (whenHere (body c)))
   | .value r a => .both E (.some r (.both E (.oneOf [a])))
-  | .card op k r c => .both E (.card op k r (guard c))
-  | .possible c => .both E (.possible (guard c))
-  | .necessary c => .both E (.necessary (whenHere (guard c)))
+  | .card op k r c => .both E (.card op k r (.both E (body c)))
+  | .possible c => .possible (body c)
+  | .necessary c => .necessary (body c)
   | c => .both E c
+
+def guard (c : Concept s) : Concept s := .both E (body c)
 
 def lower : Law s → Law s
   | .sub c e => .sub (guard c) (guard e)
@@ -60,9 +62,13 @@ theorem when_here (f : Frame s d.map) (c : Concept s) (w x) :
     truth d f (whenHere c) w x ↔ (live f w x → truth d f c w x) := by
   simp [whenHere,truth,E,live]
 
+theorem body_truth (f : Frame s d.map) (c : Concept s) (w x) :
+    truth d f (body c) w x ↔ holdsAt d f c w x := by
+  induction c generalizing w x <;> simp [body,holdsAt,truth,when_here,E,live, *]
+
 theorem guard_truth (f : Frame s d.map) (c : Concept s) (w x) :
     truth d f (guard c) w x ↔ member d f c w x := by
-  induction c generalizing w x <;> simp [guard,member,truth,when_here,E,live, *]
+  exact and_congr Iff.rfl (body_truth ..)
 
 theorem setup (o : Document s) (f : Frame s d.map) :
     (compile o).models d f ↔ Domains f ∧
@@ -101,8 +107,10 @@ theorem restrict_law (f : Frame s d.map) (w) (l : Law s) :
   all_goals try exact id
   case disjointUnion i cs =>
     rintro ⟨union,disjoint⟩
-    refine ⟨fun x => ⟨fun h => (union x).mp h.2,?_⟩,disjoint⟩
-    exact fun h => ⟨by obtain ⟨c,_,hc⟩ := h; exact present f c w x hc,(union x).mpr h⟩
+    refine ⟨fun x => ⟨fun h => (union x).mp h.2.2,?_⟩,disjoint⟩
+    intro h
+    obtain ⟨c,_,hc⟩ := h
+    exact ⟨hc.1,hc.1,(union x).mpr (by exact ⟨c,by assumption,hc⟩)⟩
   case chain => exact fun h x y _ _ hp => h _ _ (forget_path f w _ x y hp)
   case sameRoles | disjointRoles => exact fun h => h.imp (fun g x y _ _ => g x y)
   case inverse | symmetric | asymmetric => exact fun h x y _ _ => h x y
@@ -120,10 +128,10 @@ theorem restrict_law (f : Frame s d.map) (w) (l : Law s) :
     exact ⟨z,xz,yz⟩
 
 theorem restrict_model (o : Document s) (f : Frame s d.map) :
-    (compile o).models d f → Models o d f := by
-  rw [setup]
-  rintro ⟨dom,laws,facts⟩
-  refine ⟨dom,fun w l hl => restrict_law f w l (laws w l hl),?_⟩
+    Outer.model (compile o) d f → Models o d f := by
+  rw [Outer.model,setup]
+  rintro ⟨shared,dom,laws,facts⟩
+  refine ⟨shared,dom,fun w l hl => restrict_law f w l (laws w l hl),?_⟩
   intro a ha
   have h := facts a ha
   cases a <;> simpa only [actual,Fact.holds,guard_truth,fact] using h

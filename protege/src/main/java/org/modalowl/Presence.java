@@ -6,18 +6,17 @@ import static org.modalowl.Compiler.DF;
 import static org.modalowl.Compiler.not;
 
 /**
- * Relativize the source language to a nonempty local domain. Ordinary OWL
- * gives each name a permanent identity slot. A slot represents an object
- * here only if it belongs to the private class present. The source signature
- * and profile are checked before this translation.
+ * Keep the domain of ordinary OWL large enough to evaluate a formula on
+ * an absent object. The private class present is the source owl:Thing.
+ * Public tests, property endpoints and local predicates require presence.
+ * Boolean and modal subexpressions range over the shared identities.
  */
 final class Presence {
     final OWLClass present;
     private final Map<OWLClassExpression,OWLClassExpression> bodies = new HashMap<>();
 
     Presence(IRI iri, Set<OWLEntity> signature, Collection<OWLAxiom> laws) {
-        present = iri == null ? DF.getOWLThing() : DF.getOWLClass(iri);
-        if (present.isOWLThing()) return;
+        present = DF.getOWLClass(iri);
         laws.add(DF.getOWLSubClassOfAxiom(DF.getOWLThing(),
             DF.getOWLObjectSomeValuesFrom(DF.getOWLTopObjectProperty(),present)));
         // Named source classes can then be used directly for classification.
@@ -27,19 +26,17 @@ final class Presence {
 
     private OWLClassExpression guard(OWLClassExpression c) {
         if (c.isOWLThing()) return present;
-        if (c.isOWLNothing()) return c;
+        if (!c.isAnonymous() || c instanceof OWLObjectIntersectionOf
+                && ((OWLObjectIntersectionOf)c).getOperands().contains(present)) return c;
         return DF.getOWLObjectIntersectionOf(present,c);
     }
 
-    /** True exactly on local members of c, false on all absent slots. */
+    /** At a public query, axiom or role endpoint only present objects count. */
     OWLClassExpression local(OWLClassExpression c) {
-        if (present.isOWLThing()) return c;
-        if (!c.isAnonymous()) return c.isOWLThing() ? present : c;
         return guard(body(c));
     }
 
-    // Only evaluated on an existing object. Every new object position,
-    // including the far end of a modal step, must check presence afresh.
+    /** Evaluate on the outer domain, including under arbitrary nested modals. */
     private OWLClassExpression body(OWLClassExpression c) {
         OWLClassExpression known = bodies.get(c);
         if (known == null) {
@@ -50,6 +47,7 @@ final class Presence {
     }
 
     private OWLClassExpression translate(OWLClassExpression c) {
+        if (!c.isAnonymous()) return c.isOWLThing() ? present : c;
         if (c instanceof OWLObjectComplementOf) return not(body(((OWLObjectComplementOf)c).getOperand()));
         if (c instanceof OWLNaryBooleanClassExpression) {
             Set<OWLClassExpression> parts = new LinkedHashSet<>();
@@ -62,33 +60,28 @@ final class Presence {
             OWLObjectCardinalityRestriction r = (OWLObjectCardinalityRestriction)c;
             OWLClassExpression filler = local(r.getFiller());
             if (c instanceof OWLObjectMinCardinality)
-                return DF.getOWLObjectMinCardinality(r.getCardinality(),r.getProperty(),filler);
+                return guard(DF.getOWLObjectMinCardinality(r.getCardinality(),r.getProperty(),filler));
             if (c instanceof OWLObjectMaxCardinality)
-                return DF.getOWLObjectMaxCardinality(r.getCardinality(),r.getProperty(),filler);
-            return DF.getOWLObjectExactCardinality(r.getCardinality(),r.getProperty(),filler);
+                return guard(DF.getOWLObjectMaxCardinality(r.getCardinality(),r.getProperty(),filler));
+            return guard(DF.getOWLObjectExactCardinality(r.getCardinality(),r.getProperty(),filler));
         }
         if (c instanceof OWLQuantifiedObjectRestriction) {
             OWLQuantifiedObjectRestriction r = (OWLQuantifiedObjectRestriction)c;
-            OWLClassExpression f = r.getFiller();
-            if (Compiler.modal(r.getProperty()) && invariant(f)) return body(f);
-            if (c instanceof OWLObjectSomeValuesFrom) return DF.getOWLObjectSomeValuesFrom(r.getProperty(),local(f));
-            return DF.getOWLObjectAllValuesFrom(r.getProperty(),not(guard(not(body(f)))));
+            OWLClassExpression f = body(r.getFiller());
+            if (Compiler.modal(r.getProperty())) {
+                return c instanceof OWLObjectSomeValuesFrom ? DF.getOWLObjectSomeValuesFrom(r.getProperty(),f)
+                    : DF.getOWLObjectAllValuesFrom(r.getProperty(),f);
+            }
+            if (c instanceof OWLObjectSomeValuesFrom)
+                return guard(DF.getOWLObjectSomeValuesFrom(r.getProperty(),guard(f)));
+            OWLClassExpression violation = DF.getOWLObjectIntersectionOf(present,not(f));
+            return guard(DF.getOWLObjectAllValuesFrom(r.getProperty(),not(violation)));
         }
-        // Nominals compare identities at a present object. Self and data
-        // restrictions introduce no additional object variable.
-        return c;
-    }
-
-    // In S5 the truth of these terms agrees at all *occurrences* of an
-    // object. This shortcut never forces an occurrence at a different world.
-    private static boolean invariant(OWLClassExpression f) {
-        if (f instanceof OWLObjectComplementOf) return invariant(((OWLObjectComplementOf)f).getOperand());
-        return f.isOWLThing() || f.isOWLNothing() || f instanceof OWLObjectOneOf
-            || f instanceof OWLQuantifiedObjectRestriction && Compiler.modal(((OWLQuantifiedObjectRestriction)f).getProperty());
+        // Nominals, self and data restrictions are local predicates.
+        return guard(c);
     }
 
     Collection<OWLAxiom> rewrite(OWLAxiom ax) {
-        if (present.isOWLThing()) return List.of(ax);
         if (ax instanceof OWLDisjointUnionAxiom) {
             OWLDisjointUnionAxiom u = (OWLDisjointUnionAxiom)ax;
             List<OWLAxiom> result = new ArrayList<>(rewrite(u.getOWLEquivalentClassesAxiom()));
@@ -96,8 +89,8 @@ final class Presence {
             return result;
         }
         if (ax instanceof OWLNaryClassAxiom) {
-            // Distinct source operands can translate to the same term (for
-            // example {a} and necessarily {a}). Retain every disjoint pair.
+            // Retain disjoint pairs even when distinct operands such as
+            // A and (not (not A)) translate to the same term.
             List<OWLClassExpression> cs = ((OWLNaryClassAxiom)ax).getClassExpressionsAsList();
             List<OWLAxiom> result = new ArrayList<>();
             for (int i = 1; i < cs.size(); i++) {

@@ -14,8 +14,11 @@ open OWL.Size
 def count (c : Concept s) := total modal c.parts
 
 theorem guarded (c : Concept s) : count (guard c) = count c := by
-  induction c <;> simp only [count,guard,Concept.parts,E,whenHere,total_cons,total_nil,
-    total_append,modal,Nat.zero_add,Nat.add_zero] at * <;> simp_all
+  have aux : count (body c) = count c := by
+    induction c <;> simp only [count,body,Concept.parts,E,whenHere,total_cons,total_nil,
+      total_append,modal,Nat.zero_add,Nat.add_zero] at * <;> simp_all
+  simpa only [count,guard,Concept.parts,E,total_cons,total_nil,total_append,modal,
+    Nat.zero_add,Nat.add_zero] using aux
 
 theorem laws (l : Law s) : total count (lower l).roots = total count l.roots := by
   have list (cs : List (Concept s)) : total count (cs.map guard) = total count cs := by
@@ -67,8 +70,25 @@ def limit (k : Kind) (n : Nat) := Size.limit k ((pair k).bound n)
 theorem polynomial (k : Kind) : Polynomial (limit k) :=
   (Size.polynomial k).comp (pair k).poly
 
+def joint (k : Kind) :=
+  after Outer.Program.plain (after (Size.normalize k) (pair k))
+
+theorem joint_eval (o : Document s) (q : Ask s) :
+    (joint q.kind).run (Size.raw o q) =
+      Enc.theory (Outer.reduce (Size.taskFor (compile o) (question q))) := by
+  have kind : (question q).kind = q.kind := by cases q <;> rfl
+  rw [joint,run_after,run_after,pair_eval]
+  have e := Size.normalize_eval (compile o) (question q)
+  rw [kind] at e
+  rw [e,Outer.Program.plain_eval]
+
+theorem joint_polynomial (k : Kind) : Polynomial (joint k).bound := (joint k).poly
+
 end Program
 
+/-- Separate-world rejection filter followed by one exact joint query.
+The latter has polynomial encoding size, even when many templates are
+required. -/
 theorem oracle (o : Document s) (q : Ask s) (d : Directory)
     (check : Task s (Plain s (table (Size.taskFor (compile o) (question q))).length) → Bool)
     (ok : ∀ g w, check (Query.localTest (DL.compile (Size.taskFor (compile o) (question q))) g w)=true ↔
@@ -78,16 +98,25 @@ theorem oracle (o : Document s) (q : Ask s) (d : Directory)
     let j := (table t).length
     let l := (Size.raw o q).mass
     let result := Elimination.run (Query.oracle (DL.compile t) check)
-    (result.any Prod.fst=true ↔ q.kind.witness (answer o d q)) ∧
+    (result.any Prod.fst=true ∧ Target.Consistent d.map (Outer.reduce t) ↔
+      q.kind.witness (answer o d q)) ∧
+    (Enc.theory (Outer.reduce t)).mass ≤ (Program.joint q.kind).bound l ∧
     (result.map Prod.snd).sum ≤ 2^(n*n+j*n)*((2^j+1)*(2+n*j+2^j*j)) ∧
     n+j ≤ l ∧ ∀ g w, (Query.localTest (DL.compile t) g w).size ≤ Program.limit q.kind l*(1+2^j) := by
   obtain ⟨ans,calls,_,size⟩ := Size.oracle (compile o) (question q) d check ok
   have kind : (question q).kind=q.kind := by cases q <;> rfl
-  rw [kind,compile_correct] at ans
+  rw [←Size.iff_answer] at ans
+  have joint := ((Program.joint q.kind).bounded (Size.raw o q)).1
+  rw [Program.joint_eval] at joint
   rw [kind] at size
   have bound := ((Program.pair q.kind).bounded (Size.raw o q)).1
   rw [Program.pair_eval] at bound
-  exact ⟨ans,calls,Labels.slots o q,fun g w =>
+  refine ⟨?_,joint,calls,Labels.slots o q,fun g w =>
     Nat.le_trans (size g w) (Nat.mul_le_mul_right _ ((Size.polynomial _).mono bound))⟩
+  rw [ans,←Outer.reduce_correct]
+  have z := Outer.iff_answer (compile o) (question q) d
+  rw [kind,compile_correct] at z
+  refine Iff.trans (and_iff_right_of_imp ?_) z
+  exact fun ⟨f,_,ok⟩ => ⟨f,ok⟩
 
 end ModalDL.Presence

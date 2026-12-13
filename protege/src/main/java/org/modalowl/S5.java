@@ -5,13 +5,12 @@ import org.semanticweb.owlapi.model.*;
 import static org.modalowl.Compiler.DF;
 import static org.modalowl.Compiler.not;
 
-/** S5 decision procedure for varying domains. In an accessible cluster a
- * rigid identity slot has one equality class and one vector of guarded
- * diamond truths. Membership in the local domain can vary independently.
- * Unnamed objects likewise need only occur in their witness worlds. See formal-results/s5-dl.md for the model construction. */
+/** Public tests use local witnesses. Modal operands may also hold of
+ * identities absent at the selected world. */
 final class S5 implements AutoCloseable {
     final Compiler compiler;
     private final LocalDl dl;
+    private final LocalDl.Task task;
     private final List<Choice> choices = new ArrayList<>();
     private final OWLClassExpression named;
     private final OWLAnonymousIndividual point = DF.getOWLAnonymousIndividual();
@@ -19,6 +18,7 @@ final class S5 implements AutoCloseable {
 
     S5(Compiler compiler, LocalDl.Task task) {
         this.compiler = compiler;
+        this.task = task;
         dl = new LocalDl(compiler.laws,task);
         named = compiler.names.isEmpty() ? DF.getOWLNothing() : DF.getOWLObjectOneOf(compiler.names);
     }
@@ -45,7 +45,7 @@ final class S5 implements AutoCloseable {
 
     /** Witness a failure of the key in one world. OWL's NAMED set can
      * contain objects beyond those denoted by the input names. The fresh
-     * participants are local to this test and never enter the rigid diagram. */
+     * participants are local to this test and never become source names. */
     boolean key(OWLHasKeyAxiom key) {
         String iri = "urn:modalowl:key:" + UUID.randomUUID() + ":";
         OWLNamedIndividual x = DF.getOWLNamedIndividual(IRI.create(iri+"x"));
@@ -70,7 +70,7 @@ final class S5 implements AutoCloseable {
     }
 
     // Once consistency has been checked, a single local classification is
-    // exact if no diagram choices can couple a separate point to the query.
+    // exact if no shared choices couple a separate point to the query.
     boolean localHierarchy() {
         return compiler.independent || compiler.diamonds.isEmpty()
             && (compiler.actual.isEmpty() || compiler.names.size() < 2);
@@ -92,17 +92,27 @@ final class S5 implements AutoCloseable {
     private boolean exists(Set<OWLAxiom> root, boolean here) {
         if (compiler.diamonds.isEmpty() && (here || localHierarchy())) return dl.possible(root);
 
+        // The separate tests are exact whenever all missing anonymous
+        // slots can be filled by absent objects. Otherwise their unrestricted
+        // version is a necessary test and their padded version is sufficient.
+        if (compiler.padding.isEmpty()) return separate(root,here,List.of());
+        if (!separate(root,here,List.of())) return false;
+        if (separate(root,here,compiler.padding)) return true;
+        return new SharedWorlds(compiler,task,root,here).possible();
+    }
+
+    private boolean separate(Set<OWLAxiom> root, boolean here, List<OWLAxiom> padding) {
         List<Set<OWLAxiom>> required = new ArrayList<>();
         required.add(root);
         // A subclass counterexample may live outside the actual domain.
         if (!here && !compiler.actual.isEmpty()) required.add(compiler.actual);
         if (!compiler.names.isEmpty()) {
-            if (!feasible(required,Collections.emptyList())) return false;
+            if (!feasible(required,padding)) return false;
             // First forget which occurrence belongs to which name. Every
             // true diamond still needs a matching vector somewhere. Failure
             // here refutes *all* equality and named membership assignments.
             if (!compiler.diamonds.isEmpty()
-                    && !new Support(Collections.emptyList(),required,DF.getOWLNothing()).check()) return false;
+                    && !new Support(padding,required,DF.getOWLNothing()).check()) return false;
         }
         if (choices.isEmpty()) {
             for (OWLNamedIndividual a : compiler.names)
@@ -113,7 +123,7 @@ final class S5 implements AutoCloseable {
                 earlier.add(a);
             }
         }
-        return search(required);
+        return search(required,padding);
     }
 
     /** One Boolean component of the rigid diagram. Choosing a positive
@@ -131,14 +141,14 @@ final class S5 implements AutoCloseable {
     /** Depth-first search, trying all remaining bits false in one batch.
      * An inconsistent prefix rules out all its extensions. Binary search
      * finds the shortest failing prefix without iterating over its suffix. */
-    private boolean search(List<Set<OWLAxiom>> required) {
+    private boolean search(List<Set<OWLAxiom>> required, List<OWLAxiom> padding) {
         int size = choices.size(), fixed = 0;
         BitSet yes = new BitSet();
         for (;;) {
             List<Set<OWLAxiom>> worlds = new ArrayList<>(required);
             yes.stream().mapToObj(i -> choices.get(i).witness).filter(Objects::nonNull)
                 .forEach(w -> worlds.add(Collections.singleton(w)));
-            List<OWLAxiom> diagram = new ArrayList<>();
+            List<OWLAxiom> diagram = new ArrayList<>(padding);
             for (int i = 0; i < size; i++) diagram.add(yes.get(i) ? choices.get(i).yes : choices.get(i).no);
 
             int rejected = size;
@@ -150,7 +160,7 @@ final class S5 implements AutoCloseable {
             int low = fixed-1;
             while (low + 1 < rejected) {
                 int prefix = (low + rejected) >>> 1;
-                List<OWLAxiom> partial = diagram.subList(0,prefix);
+                List<OWLAxiom> partial = diagram.subList(0,padding.size()+prefix);
                 boolean viable = local ? new Support(partial,worlds,named).check() : feasible(worlds,partial);
                 if (viable) low = prefix;
                 else rejected = prefix;

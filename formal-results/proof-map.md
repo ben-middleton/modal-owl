@@ -28,15 +28,19 @@ The [capacity criterion](ModalDL/Presence/Results.lean) is an equivalence. `Pres
 
 ## From semantics to ordinary reasoning
 
-The [public semantics](ModalDL/Presence/Semantics.lean) uses nonempty local domains. Each name has a fixed identity and must exist at the evaluation world. The [translation](local-domains.md) separates an identity slot from membership in the domain. The remaining proof stages work on the auxiliary interpretations where the slots are always available.
+The [public semantics](ModalDL/Presence/Semantics.lean) uses nonempty local domains. Each name has a fixed identity and must exist at the evaluation world. The [translation](local-domains.md) separates an identity slot from membership in the domain. An object can satisfy a modal operand while absent. Inclusions and satisfiability use present witnesses. The joint reduction uses a slot for every identity in each world.
 
 | Step for the public semantics | Lean entry points |
 | --- | --- |
+| Complement over the union of the domains | [`Presence.complement` and `local_extension`](ModalDL/Presence/Semantics.lean) · [`box_extension`, `diamond_extension`, `no_local_absence`, `Example.possible_nonexistence` and `Example.local_equivalence_not_modal`](ModalDL/Presence/Laws.lean) |
 | S5 duality, collapse, rigid nominals and the disjoint-domain example | [`Presence.modal_nominal`](ModalDL/Presence/Semantics.lean) · [`dual`, `collapse`, `necessary_instance`, `nominal_inclusion` and `Example.actual_only`](ModalDL/Presence/Laws.lean) |
-| Guarding each object position and restricting an auxiliary model | [`guard_truth` and `restrict_model`](ModalDL/Presence/Compile.lean) |
+| Separating modal operands from local tests and restricting an auxiliary model | [`body_truth`, `guard_truth` and `restrict_model`](ModalDL/Presence/Compile.lean) |
 | Extending a model, including role paths, counts and shared key targets | [`pad_model` and `compile_correct`](ModalDL/Presence/Padding.lean) · [`profile`](ModalDL/Presence/Profile.lean) |
 | Direct translation with the private nonemptiness condition | [`Shortcut.direct`](ModalDL/Presence/Direct.lean) · [`Presence.dispatch`](ModalDL/Presence/Solver.lean) |
-| Recovering the auxiliary semantics by requiring all names to persist | [`view_models` and `full_models`](ModalDL/Presence/Restriction.lean) · [`persist_correct`](ModalDL/Presence/Persistence.lean) |
+| Theorems 2 and 6. Bijections of adjacent address slices and reconstruction by permutations | [`Outer.Balanced.links`](ModalDL/Outer/Steps.lean) · [`Outer.realize` and `select`](ModalDL/Outer/Alignment.lean) |
+| One exact shared-domain reduction, role profile and polynomial program | [`Outer.reduce_correct`](ModalDL/Outer/Translation.lean) · [`profile` and `Program.decide_eval`](ModalDL/Outer/Program.lean) · [`iff_answer` and `upper`](ModalDL/Outer/Questions.lean) |
+| Separate-world filters followed by the exact check | [`general_correct` and `joint_correct`](ModalDL/Presence/Solver.lean) |
+| Recovering occurrence semantics by guarding modal operands and making names persist | [`view_models` and `full_models`](ModalDL/Presence/Restriction.lean) · [`persist_correct`](ModalDL/Presence/Persistence.lean) |
 | Polynomial translations on decoded binary input, with the same role automata | [`Program.document_eval` and `persistent_eval`](ModalDL/Presence/Encoding.lean) · [`Reduction.general` and `recover`](ModalDL/Presence/Reductions.lean) |
 | Modal labels, deletion calls and query lengths measured before adding guards | [`Labels.unchanged` and `Presence.oracle`](ModalDL/Presence/Oracle.lean) |
 | All ordered pairs of the original class names | [`Reduction.parallel` and `hierarchy_lower`](ModalDL/Presence/Hierarchy.lean) |
@@ -45,19 +49,21 @@ The two level parameters of `Presence.Bounds` describe the input and the time bo
 
 ### Auxiliary reductions
 
+The following results use the auxiliary semantics in which only occurrences are available to the modalities. In the public solver the separate-world algorithms give rejection tests. The additional bijections above enforce the shared identity space required for unrestricted complement.
+
 | Paper | Lean entry points |
 | --- | --- |
 | Sections 1 and 2. Worlds and class operators | [Frames, local domains, counts and `DL.Key.minimize`](ModalDL/Language.lean) · [`DL.S5.restrict_truth`, `dual`, `collapse` and `nominal`](ModalDL/S5.lean) · [`OWL.Access.ordinary` for all four decoded questions](ModalDL/OWL/Access.lean) |
 | §2. Decoded syntax and all four queries | [Class expressions and unary data](ModalDL/OWL/Syntax.lean) · [Axioms](ModalDL/OWL/Axioms.lean) · [Normalization](ModalDL/OWL/Correct.lean) · [`OWL.Ask.correct` and `reduction`](ModalDL/OWL/Questions.lean) |
 | Proposition 1. Direct translation on its restricted fragment | [Disjoint occurrences](ModalDL/Occurrences.lean) · [Permutations and `Direct.direct`](ModalDL/Permutations.lean) · [Same and different individuals](ModalDL/Direct/Rigid.lean) · [`Direct.Program.correct`](ModalDL/Direct/Compiler.lean) · [`Direct.Surface.Emit.correct`](ModalDL/Direct/Emit.lean) |
 | Sections 3 and 9. Local classification | [`Direct.classify`](ModalDL/Direct/Separate.lean) · [`Shortcut.classify`](ModalDL/Shortcut.lean) |
-| Theorem 2. Finite support | [`cluster_iff` and `search_correct`](ModalDL/Core.lean) · [`DL.compile_correct` and `finite_support`](ModalDL/Reduction.lean) · [Ordinary tests](ModalDL/Ordinary.lean) |
+| Separate support used in Theorem 2 | [`cluster_iff` and `search_correct`](ModalDL/Core.lean) · [`DL.compile_correct` and `finite_support`](ModalDL/Reduction.lean) · [Ordinary tests](ModalDL/Ordinary.lean) |
 | Proposition 3. Deletion bound | [`Elimination.run_correct` and `run_bound`](ModalDL/Core.lean) · [`DL.Query.reduction`](ModalDL/QuerySize.lean) · [`OWL.Size.oracle`](ModalDL/OWL/Oracle.lean) |
 | Example 4. Two successors with one vector | [`Examples.Successors.vectors`, `model` and `two_others`](ModalDL/Examples/Successors.lean) · [Query answers](ModalDL/Examples/Decisions.lean) |
 | Proposition 5. On-demand search | [Find an uncovered vector](ModalDL/Demand/Probe.lean) · [Progress](ModalDL/Demand/Phase.lean) · [`Demand.solve_correct`, restarts and relaxation](ModalDL/Demand/Solve.lean) · [Prefix tests](ModalDL/Demand/Prefix.lean) · [Skipping extensions](ModalDL/Demand/Search.lean) · [`Demand.Terms.answer`](ModalDL/Demand/Correct.lean) · [Ordinary export](ModalDL/Demand/Export.lean) |
 | §5. Checking the role conditions | [Unit and dependency paths](ModalDL/Validation/Graph.lean) · [Canonical rank](ModalDL/Validation/Rank.lean) · [Chain shapes](ModalDL/Validation/Shape.lean) · [Largest simple set](ModalDL/Validation/Simple.lean) · [`Validation.check_iff`](ModalDL/Validation/Profile.lean) |
 | §5. Role assumptions and automata | [Rank and simplicity certificates](ModalDL/Regular.lean) · [Use sites](ModalDL/OWL/Profile.lean) · [Grammar](ModalDL/Regex/Grammar.lean) · [Exponential size](ModalDL/Regex/Size.lean) · [Short rules](ModalDL/Short/Machines.lean) |
-| Theorem 6. One ordinary theory | [Addresses](ModalDL/Address.lean) · [Keys](ModalDL/Key.lean) · [Recovering local models](ModalDL/Unpack.lean) · [`Target.reduce_correct`](ModalDL/Translation.lean) · [Polynomial size](ModalDL/PolynomialSize.lean) · [Profile](ModalDL/Profile.lean) · [Automata](ModalDL/Machines.lean) · [`OWL.reduce_cost`](ModalDL/OWL/Upper.lean) |
+| Ordinary theory underlying Theorem 6 | [Addresses](ModalDL/Address.lean) · [Keys](ModalDL/Key.lean) · [Recovering local models](ModalDL/Unpack.lean) · [`Target.reduce_correct`](ModalDL/Translation.lean) · [Polynomial size](ModalDL/PolynomialSize.lean) · [Profile](ModalDL/Profile.lean) · [Automata](ModalDL/Machines.lean) · [`OWL.reduce_cost`](ModalDL/OWL/Upper.lean) |
 | Lemma 7. Simultaneous separation | [`Target.DataOK.test` and `Target.DataOK.separate`](ModalDL/Data.lean) · [`Target.Cut.keys`](ModalDL/Key.lean) |
 
 The direct translation is proved for [decoded eligible inputs](ModalDL/Direct/Surface.lean) and for normalized tasks satisfying `Direct.Fragment`. The [one-world check](ModalDL/Direct/Point.lean) enforces the ordinary reading of the translated query. The general translation also handles nominals, keys and the universal object property. In §4.1, with $n$ rigid names and $m$ modal labels, the deletion method uses at most $2^{n^2+nm}(2^m+1)(2+nm+m2^m)$ ordinary tests. The time-complexity proof uses the separate polynomial translation of §6. It does not infer a nondeterministic time bound by multiplying the deletion bound by the cost of an oracle call.

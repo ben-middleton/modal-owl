@@ -30,16 +30,21 @@ theorem parallel (g : Member t (witness P d l b .subclass)) :
 
 theorem names (o : Document s) : AllClasses.names (persist o) = AllClasses.names o := by
   have empty : (people s).flatMap (fun _ => ([] : List Nat)) = [] := by simp [List.flatMap_eq_nil_iff]
-  simp [empty,AllClasses.names,AllClasses.head,AllClasses.atom,persist,requireHere,Document.roots,
-    Law.roots,OWL.pool,Concept.parts,List.flatMap_append,List.flatMap_map,
-    List.flatMap_assoc,Function.comp_def]
+  have head (l : Law s) : AllClasses.head (relativeLaw l) = AllClasses.head l := by cases l <;> rfl
+  have tree (c : Concept s) : (relative c).parts.flatMap AllClasses.atom = c.parts.flatMap AllClasses.atom := by
+    induction c <;> simp only [relative,Concept.parts,List.flatMap_cons,List.flatMap_append,
+      List.flatMap_nil,AllClasses.atom,List.nil_append] at * <;> simp_all
+  simp only [AllClasses.names,persist,relativeDoc,Document.roots,OWL.pool,List.flatMap_append,
+    List.flatMap_map,List.flatMap_assoc,Function.comp_def,head,relative_roots,relative_facts,tree]
+  simp [empty,requireHere,Law.roots,Concept.parts,AllClasses.atom,AllClasses.head]
+  rfl
 
 theorem output (f : InputFile) :
     matrix (totalFile f) d = (AllClasses.all f).matrix d := by
   unfold matrix Vocabulary.matrix
   simp only [Vocabulary.asks,AllClasses.all,totalFile,names]
   exact congrArg (fun a => D.seq a (AllClasses.all f).asks)
-    (funext fun z => congrArg bit (propext (persist_correct _ _ _)))
+    (funext fun z => congrArg bit (propext (persist_correct f.document (Solver.comparison z.1 z.2) (d f.schema))))
 
 def baseProfile (Q : Short.Family) (d : Directories) (l : Level) (b : Bool) (f : InputFile) :=
   AllClasses.profile l f ∧ Q f.sig f.document ∧ (b=true → f.consistent d)
@@ -51,7 +56,7 @@ theorem hierarchy_lower (contains : ∀ s (o : Document s), Q s o → P s (persi
   obtain ⟨⟨a,w⟩,v,c⟩ := h
   refine ⟨totalFile f,⟨⟨?_,total_supplied w⟩,contains _ _ v,fun e => total_consistent (c e)⟩,
     Compiler.pair_congr rfl (run w rfl (Program.persistent_eval _)),output f⟩
-  simpa only [AllClasses.all,totalFile,Ask.roots,Ask.operands,List.append_nil] using
+  simpa only [AllClasses.all,totalFile,Ask.roots,relativeAsk,Ask.operands,List.append_nil] using
     (persist_profile (o:=f.document) (q:=.consistency) (by
       simpa only [AllClasses.all,Ask.roots,Ask.operands,List.append_nil] using a))
 
