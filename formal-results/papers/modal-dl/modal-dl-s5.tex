@@ -179,8 +179,8 @@ Section~\ref{sec:roles}. Extend the category of class expressions by
 \]
 The two constructors can occur in every class position, including
 fillers of qualified number restrictions, ranges, key classes and other
-modal operands. The Manchester tokens are \term{possible} and
-\term{necessary}. In RDF a class blank node bears one
+modal operands. The Manchester tokens are \term{possibly} and
+\term{necessarily}. In RDF a class blank node bears one
 \term{owl:possibilityOf} or \term{owl:necessityOf} edge to its operand.
 These are extension predicates. Ordinary role expressions retain their
 local interpretation.
@@ -1649,12 +1649,12 @@ Manchester query from Figure~\ref{fig:back}.
 \begin{quote}\small
 \begin{verbatim}
 ./modalowl --el subclass examples/actual.omn Child \
-    'possible (Adult and possible Child)'        # false
+    'possibly (Adult and possibly Child)'        # false
 ./modalowl --dl subclass examples/actual.omn Child \
-    'possible (Adult and possible Child)'        # true
+    'possibly (Adult and possibly Child)'        # true
 \end{verbatim}
 \end{quote}
-In Modal DL one can also ask for \term{necessary possible Child}
+In Modal DL one can also ask for \term{necessarily possibly Child}
 at the named individual \term{p}. The assertion $\Child(p)$ and
 symmetry imply this membership even though $\Child(p)$ itself is
 contingent.
@@ -1667,9 +1667,9 @@ the actual satisfiability test and the necessary inclusion into
 $\bot$ both return false.
 
 Example~\ref{ex:prune} is supplied in \term{examples/successors.omn}.
-At $a$ the expression \term{r min 2 (necessary possible E)} is entailed,
+At $a$ the expression \term{r min 2 (necessarily possibly E)} is entailed,
 while \term{r min 2 E} is consistent and unforced. Adding
-\term{not \{a\} and} before \term{necessary} in the first filler exercises
+\term{not \{a\} and} before \term{necessarily} in the first filler exercises
 the general procedure and preserves the positive answer.
 
 \Needspace{12\baselineskip}

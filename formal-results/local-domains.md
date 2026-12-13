@@ -25,7 +25,7 @@ A negative object assertion excludes precisely $(a^*,b^*)$ from the specified pr
 
 Take two worlds with domains $\{x\}$ and $\{y\}$, where $x\ne y$. Let the first be actual and put $a^*=x$. Give both worlds access to both. This is an S4 and an S5 model of an empty list of axioms with one name. At the actual world $\exists U.\{a\}$ holds of everything. It fails of $y$ at the other world. The [EL](ModalEL/PresenceExample.lean) and [DL](ModalDL/Presence/Laws.lean) proofs check these answers.
 
-The [station example](../examples/presence.omn) goes further. It requires a witness for `possible WithoutLab` on `station`. The witness must contain the station and omit the lab. Both are present at the point, so the witness proves their identities differ. The law `{lab} SubClassOf Module` ensures that the lab is a module whenever present.
+The [station example](../examples/presence.omn) goes further. It requires a witness for `possibly WithoutLab` on `station`. The witness must contain the station and omit the lab. Both are present at the point, so the witness proves their identities differ. The law `{lab} SubClassOf Module` ensures that the lab is a module whenever present.
 
 ## Compiling local existence
 

@@ -3,7 +3,7 @@ Ontology: <https://example.org/actual>
 
 Class: :Child
     DisjointWith: :Adult
-    SubClassOf: possible :Adult
+    SubClassOf: possibly :Adult
 
 Class: :Adult
 

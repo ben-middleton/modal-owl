@@ -54,7 +54,7 @@ final class ElCompiler {
                     if (term instanceof OWLObjectAllValuesFrom && Compiler.modal(((OWLObjectAllValuesFrom)term).getProperty())) {
                         OWLObject subject = axioms.contains(axiom) ? axiom : ((OWLSubClassOfAxiom)axiom).getSubClass();
                         throw ProfileViolation.elInvalid(subject,"Modal EL supports possibility with S4 semantics."
-                            + "\nSuggestion: Select Modal DL for 'necessary' and S5 reasoning.");
+                            + "\nSuggestion: Select Modal DL for 'necessarily' and S5 reasoning.");
                     }
                 }
                 Set<OWLEntity> entities = axiom.getSignature();

@@ -51,7 +51,7 @@ final class ModalReasoner extends PropertyReasoner {
         checked();
         for (OWLEntity entity : q.getSignature()) {
             if (entity.getIRI().equals(Compiler.MODAL_ROLE))
-                throw new IllegalArgumentException("Use possible or necessary in a class expression.");
+                throw new IllegalArgumentException("Use 'possibly' or 'necessarily' in a class expression.");
             if (getFreshEntityPolicy() == FreshEntityPolicy.DISALLOW && !entity.isBuiltIn() && !signature.contains(entity))
                 throw new FreshEntitiesException(entity);
         }

@@ -130,7 +130,11 @@ final class ModalFormats {
             }
         }
         public boolean canStoreOntology(OWLDocumentFormat f) {
-            return f instanceof Format ? ((Format)f).kind == kind : standard().canStoreOntology(f);
+            if (f instanceof Format) return ((Format)f).kind == kind;
+            // Protégé can retain the Rio format when the first modal axiom
+            // is added to an ordinary Turtle file.
+            if (kind == Kind.TURTLE && f instanceof RioTurtleDocumentFormat) return true;
+            return standard().canStoreOntology(f);
         }
 
         protected void storeOntology(OWLOntology o, Writer out, OWLDocumentFormat format)
@@ -141,9 +145,13 @@ final class ModalFormats {
                 standard().storeOntology(o,new WriterDocumentTarget(out),format);
                 return;
             }
-            PrefixDocumentFormat f = format.asPrefixOWLOntologyFormat();
-            StringDocumentTarget target = new StringDocumentTarget();
             try {
+                if (kind == Kind.TURTLE) {
+                    new ModalTurtle(o,out,format).render();
+                    return;
+                }
+                PrefixDocumentFormat f = format.asPrefixOWLOntologyFormat();
+                StringDocumentTarget target = new StringDocumentTarget();
                 if (kind == Kind.MANCHESTER) {
                     ManchesterSyntaxDocumentFormat mf = new ManchesterSyntaxDocumentFormat();
                     mf.copyPrefixesFrom(f);
@@ -165,7 +173,7 @@ final class ModalFormats {
                     rdf.parser(true).parse(new StringReader(target.toString()),
                         o.getOWLOntologyManager().getOntologyDocumentIRI(o).toString());
                     rdf.encode();
-                    rdf.write(out,kind == Kind.RDFXML);
+                    rdf.write(out,true);
                 }
                 out.flush();
             } catch (IOException e) { throw new OWLOntologyStorageException(e); }

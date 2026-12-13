@@ -14,7 +14,8 @@ final class Manchester {
     private static final Pattern TOKENS = Pattern.compile(
         "#[^\r\n]*|<[^\\s<>]*>|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
     static final String ROLE = "<" + Compiler.MODAL_ROLE + ">";
-    static final Set<String> MODAL = Set.of("possible","necessary");
+    private static final String POSSIBLY = "possibly", NECESSARILY = "necessarily";
+    static final Set<String> MODAL = Set.of(POSSIBLY,NECESSARILY);
     private static final Set<String> QUANTIFIERS = Set.of("some","value","only");
     private static final Set<String> COUNTS = Set.of("min","max","exactly");
     private static final Set<String> ENDS = Set.of(")","]","}",",","and","or","SubClassOf","EquivalentTo","DisjointWith");
@@ -118,15 +119,16 @@ final class Manchester {
         StringWriter out = new StringWriter();
         object.accept(new ManchesterOWLSyntaxObjectRenderer(out,names) {
             @Override public void visit(OWLObjectSomeValuesFrom e) {
-                if (Compiler.modal(e.getProperty())) unary("possible ",e.getFiller());
+                if (Compiler.modal(e.getProperty())) unary(POSSIBLY,e.getFiller());
                 else super.visit(e);
             }
             @Override public void visit(OWLObjectAllValuesFrom e) {
-                if (Compiler.modal(e.getProperty())) unary("necessary ",e.getFiller());
+                if (Compiler.modal(e.getProperty())) unary(NECESSARILY,e.getFiller());
                 else super.visit(e);
             }
             private void unary(String keyword, OWLClassExpression operand) {
                 write(keyword);
+                write(' ');
                 if (operand.isAnonymous()) write('(');
                 operand.accept(this);
                 if (operand.isAnonymous()) write(')');
@@ -168,7 +170,7 @@ final class Manchester {
     static String read(String text) { return translate(text).text; }
 
     static Translation translate(String text) {
-        if (!text.contains("possible") && !text.contains("necessary"))
+        if (!text.contains(POSSIBLY) && !text.contains(NECESSARILY))
             return new Translation(text,Collections.emptyList());
         List<String> words = new ArrayList<>();
         List<Integer> starts = new ArrayList<>(), stops = new ArrayList<>();
@@ -215,7 +217,7 @@ final class Manchester {
             out.append(text,pos,starts.get(i));
             if (MODAL.contains(words.get(i))) {
                 int start = out.length();
-                out.append('(').append(ROLE).append(words.get(i).equals("possible") ? " some (" : " only (");
+                out.append('(').append(ROLE).append(words.get(i).equals(POSSIBLY) ? " some (" : " only (");
                 edits.add(new Edit(start,out.length(),starts.get(i),stops.get(i)));
             } else out.append(words.get(i));
             if (closing[i] > 0) {
@@ -248,7 +250,7 @@ final class Manchester {
                 out.append(text,pos,spans.get(i-1)[0]);
                 pos = spans.get(i)[1];
             } else if (i+1 < tokens.size() && Set.of("some","only").contains(tokens.get(i+1))) {
-                out.append(text,pos,spans.get(i)[0]).append(tokens.get(i+1).equals("some") ? "possible" : "necessary");
+                out.append(text,pos,spans.get(i)[0]).append(tokens.get(i+1).equals("some") ? POSSIBLY : NECESSARILY);
                 pos = spans.get(++i)[1];
             }
         }

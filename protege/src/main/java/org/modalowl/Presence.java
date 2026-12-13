@@ -97,7 +97,7 @@ final class Presence {
         }
         if (ax instanceof OWLNaryClassAxiom) {
             // Distinct source operands can translate to the same term (for
-            // example {a} and necessary {a}). Retain every disjoint pair.
+            // example {a} and necessarily {a}). Retain every disjoint pair.
             List<OWLClassExpression> cs = ((OWLNaryClassAxiom)ax).getClassExpressionsAsList();
             List<OWLAxiom> result = new ArrayList<>();
             for (int i = 1; i < cs.size(); i++) {

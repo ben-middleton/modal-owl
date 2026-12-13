@@ -7,7 +7,7 @@ Class: :Storm
 Class: :WeatherEvent
 
 Class: :ForecastedStorm
-    SubClassOf: possible :Storm
+    SubClassOf: possibly :Storm
 
 Class: :PossibleWeatherEvent
-    EquivalentTo: possible :WeatherEvent
+    EquivalentTo: possibly :WeatherEvent

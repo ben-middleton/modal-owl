@@ -35,24 +35,24 @@ public final class IntegrationTest {
             OWLOntology o = m.loadOntologyFromOntologyDocument(new File(file));
             require(m.getOntologyFormat(o) instanceof ModalFormats.Format,"Modal parser selected for " + file);
             Expressions exp = new Expressions(o);
-            require(exp.parse("possible possible Storm").equals(possible(possible(cls("Storm")))),"nested unary syntax");
-            OWLClassExpression e = exp.parse("necessary (WeatherEvent and possible Storm)");
+            require(exp.parse("possibly possibly Storm").equals(possible(possible(cls("Storm")))),"nested unary syntax");
+            OWLClassExpression e = exp.parse("necessarily (WeatherEvent and possibly Storm)");
             require(exp.parse(exp.render(e)).equals(e),"editor round trip");
-            require(exp.parse("possible Storm and WeatherEvent").equals(df.getOWLObjectIntersectionOf(possible(cls("Storm")),cls("WeatherEvent"))),"unary precedence");
+            require(exp.parse("possibly Storm and WeatherEvent").equals(df.getOWLObjectIntersectionOf(possible(cls("Storm")),cls("WeatherEvent"))),"unary precedence");
             m.addAxiom(o,df.getOWLSubClassOfAxiom(cls("Outlook"),e));
-            m.addAxiom(o,df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),cls("Outlook").getIRI(),df.getOWLLiteral("possible Storm")));
+            m.addAxiom(o,df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),cls("Outlook").getIRI(),df.getOWLLiteral("possibly Storm")));
             for (OWLDocumentFormat format : Arrays.asList(new ModalFormats.Format(ModalFormats.Kind.TURTLE),
                     new ManchesterSyntaxDocumentFormat(),new RDFXMLDocumentFormat(),new TurtleDocumentFormat())) {
                 boolean manchester = format instanceof ManchesterSyntaxDocumentFormat;
                 StringDocumentTarget out = new StringDocumentTarget();
                 m.saveOntology(o,format,out);
                 String text = out.toString();
-                require(text.contains(manchester ? "possible" : "possibilityOf"),"missing operator: "+text);
-                require(text.contains(manchester ? "necessary" : "necessityOf"),"missing box: "+text);
+                require(text.contains(manchester ? "possibly" : "possibilityOf"),"missing operator: "+text);
+                require(text.contains(manchester ? "necessarily" : "necessityOf"),"missing box: "+text);
                 require(!text.contains("ModalOWLPossibilityMarker"),"private property leaked: "+text);
                 OWLOntology again = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(text));
                 require(again.getLogicalAxioms().equals(o.getLogicalAxioms()),"logical round trip: "+format+"\n"+text+"\n"+again.getLogicalAxioms());
-                require(again.containsAxiom(df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),cls("Outlook").getIRI(),df.getOWLLiteral("possible Storm"))),"literal changed");
+                require(again.containsAxiom(df.getOWLAnnotationAssertionAxiom(df.getRDFSLabel(),cls("Outlook").getIRI(),df.getOWLLiteral("possibly Storm"))),"literal changed");
             }
         }
     }
@@ -153,7 +153,7 @@ public final class IntegrationTest {
         IRI imported = IRI.create("https://example.org/weather");
         m.getIRIMappers().add(new SimpleIRIMapper(imported,IRI.create(new File("examples/weather.ttl"))));
         String text = "Prefix: : <"+BASE+">\nOntology: <urn:test:root>\nImport: <"+imported+">\n"
-            +"Class: :Prediction\n SubClassOf: possible :Storm\n";
+            +"Class: :Prediction\n SubClassOf: possibly :Storm\n";
         OWLOntology o = m.loadOntologyFromOntologyDocument(new StringDocumentSource(text));
         OWLReasoner r = new ReasonerInfo.Factory().createNonBufferingReasoner(o);
         try {
@@ -202,7 +202,7 @@ public final class IntegrationTest {
         String message = rejected(df.getOWLTransitiveObjectPropertyAxiom(r),
             df.getOWLSubClassOfAxiom(storm,necessary(df.getOWLObjectExactCardinality(1,r,other))));
         require(message.contains(storm.getIRI().toQuotedString()) && message.contains(other.getIRI().toQuotedString()),message);
-        require(message.contains("necessary") && message.contains("simple object property")
+        require(message.contains("necessarily") && message.contains("simple object property")
             && !message.contains("ModalOWLPossibilityMarker"),message);
         OWLDatatype x = df.getOWLDatatype(IRI.create(BASE+"X")), y = df.getOWLDatatype(IRI.create(BASE+"Y"));
         require(rejected(df.getOWLDatatypeDefinitionAxiom(x,y),df.getOWLDatatypeDefinitionAxiom(y,x))
@@ -251,23 +251,24 @@ public final class IntegrationTest {
                 + " owl:onProperty :part ; owl:minCardinality 2 ] ] .\n");
             String message = cliRejection("classify",file.toString());
             require(message.startsWith("Error: Ontology outside the Modal DL profile.")
-                && message.contains("Axiom: Storm SubClassOf necessary")
+                && message.contains("Axiom: Storm SubClassOf necessarily")
                 && message.contains("requires a simple object property"),message);
             Files.writeString(file,base);
-            message = cliRejection("subclass",file.toString(),"Storm","necessary (part min 2)");
+            message = cliRejection("subclass",file.toString(),"Storm","necessarily (part min 2)");
             require(message.startsWith("Error: Query outside the Modal DL profile.")
-                && message.contains("Expression: necessary") && !message.contains("SubClassOf"),message);
+                && message.contains("Expression: necessarily") && !message.contains("SubClassOf"),message);
             Files.writeString(file,Files.readString(Path.of("examples/weather.ttl"))
                 .replace("owl:possibilityOf :Storm","owl:possibilityOf :Storm, :WeatherEvent"));
             message = cliRejection("classify",file.toString());
             require(message.contains("owl:possibilityOf requires exactly one operand. Found 2.")
                 && !message.contains("outside the Modal DL profile"),message);
-            message = cliRejection("satisfiable","examples/weather.omn","necessary Missing");
-            require(message.contains("position 11") && message.contains("necessary Missing"),message);
+            message = cliRejection("satisfiable","examples/weather.omn","necessarily Missing");
+            require(message.contains("position 13") && message.contains("necessarily Missing"),message);
         } finally { Files.deleteIfExists(file); }
     }
 
     public static void main(String[] args) throws Exception {
+        TurtleExportTest.run();
         S5Test.run();
         PresenceTest.dl();
         ExhaustiveS5Test.run();

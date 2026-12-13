@@ -22,10 +22,10 @@ final class ElTest {
                 "distinct OWLAPI names");
             require(el.isEntailed(law) && dl.isEntailed(law),"both engines support S4 possibility");
             require(!el.isEntailed(back) && dl.isEntailed(back),"only S5 guarantees a return to the origin");
-            reject(() -> el.isSatisfiable(necessary(child)),"Expression: necessary Child","Modal DL");
+            reject(() -> el.isSatisfiable(necessary(child)),"Expression: necessarily Child","Modal DL");
             OWLAxiom box = df.getOWLSubClassOfAxiom(child,necessary(possible(child)));
             m.addAxiom(o,box);
-            reject(el::isConsistent,"Axiom: Child SubClassOf necessary","Modal DL");
+            reject(el::isConsistent,"Axiom: Child SubClassOf necessarily","Modal DL");
             require(dl.isConsistent() && dl.isEntailed(box),"DL accepts a box");
             m.removeAxiom(o,box);
             require(el.isConsistent() && !el.isEntailed(back),"EL recovers after an invalid edit");
@@ -35,8 +35,8 @@ final class ElTest {
             require(dl.isConsistent(),"DL accepts negation");
         } finally { el.dispose(); dl.dispose(); }
         rangeInheritance();
-        String error = cliRejection("--el","satisfiable","examples/actual.ttl","necessary Child");
-        require(error.contains("Modal EL") && error.contains("Modal DL") && error.contains("necessary Child"),error);
+        String error = cliRejection("--el","satisfiable","examples/actual.ttl","necessarily Child");
+        require(error.contains("Modal EL") && error.contains("Modal DL") && error.contains("necessarily Child"),error);
     }
 
     private static void rangeInheritance() throws Exception {
@@ -50,10 +50,10 @@ final class ElTest {
         OWLOntology o = m.createOntology(Set.of(df.getOWLSubPropertyChainOfAxiom(List.of(r,s),t),range));
         OWLReasoner el = ModalOWL.elReasonerFactory().createNonBufferingReasoner(o);
         try {
-            reject(el::isConsistent,"last property s","s Range possible WeatherEvent");
+            reject(el::isConsistent,"last property s","s Range possibly WeatherEvent");
             m.removeAxiom(o,range);
             m.addAxioms(o,Set.of(df.getOWLEquivalentObjectPropertiesAxiom(t,u),df.getOWLObjectPropertyRangeAxiom(u,body)));
-            reject(el::isConsistent,"last property s","s Range possible WeatherEvent");
+            reject(el::isConsistent,"last property s","s Range possibly WeatherEvent");
             m.addAxiom(o,df.getOWLObjectPropertyRangeAxiom(s,body));
             require(el.isConsistent(),"EL accepts the matching range on the last property");
         } finally { el.dispose(); }

@@ -18,4 +18,4 @@ Individual: :south
 
 Individual: :train
     Facts: :at :north, not :at :south, :platform 1, not :platform 2
-    Types: possible (:AtSouth and (:platform value 2))
+    Types: possibly (:AtSouth and (:platform value 2))

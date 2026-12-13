@@ -100,12 +100,12 @@ final class S5Test {
             Expressions syntax = new Expressions(o);
             OWLNamedIndividual subject = syntax.getOWLIndividual("a");
             require(engine.isConsistent(),"a shared vector admits two distinct successors");
-            for (String filler : List.of("necessary possible E","not {a} and necessary possible E")) {
+            for (String filler : List.of("necessarily possibly E","not {a} and necessarily possibly E")) {
                 OWLClassExpression two = syntax.parse("r min 2 (" + filler + ")");
                 require(engine.isEntailed(df.getOWLClassAssertionAxiom(two,subject)),
                     "both successors retain their modal type: " + filler);
             }
-            require(!engine.isSatisfiable(syntax.parse("{a} and (r max 1 (possible E))")),
+            require(!engine.isSatisfiable(syntax.parse("{a} and (r max 1 (possibly E))")),
                 "equal vectors do not collapse cardinalities");
             require(!engine.isEntailed(df.getOWLClassAssertionAxiom(syntax.parse("r min 2 E"),subject))
                 && engine.isSatisfiable(syntax.parse("{a} and (r min 2 E)")),
@@ -192,25 +192,33 @@ final class S5Test {
     private static void syntax() throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.createOntology(Set.of(df.getOWLDeclarationAxiom(A),df.getOWLDeclarationAxiom(B),
+            df.getOWLDeclarationAxiom(cls("possible")),df.getOWLDeclarationAxiom(cls("necessary")),
             df.getOWLDeclarationAxiom(r),df.getOWLDeclarationAxiom(a)));
         Expressions e = new Expressions(o);
-        require(e.parse("necessary A or B").equals(or(necessary(A),B)),"box precedes or");
-        require(e.parse("necessary not A and B").equals(and(necessary(not(A)),B)),"box and not");
-        require(e.parse("not necessary A").equals(not(necessary(A))),"not and box");
-        require(e.parse("possible necessary possible A").equals(possible(necessary(possible(A)))),"mixed modalities");
-        require(e.parse("necessary r only possible A").equals(necessary(df.getOWLObjectAllValuesFrom(r,possible(A)))),
+        require(e.parse("possibly necessary").equals(possible(cls("necessary")))
+            && e.parse("necessarily possible").equals(necessary(cls("possible"))),
+            "former keywords are ordinary class names");
+        require(e.parse("necessarily A or B").equals(or(necessary(A),B)),"box precedes or");
+        require(e.parse("necessarily not A and B").equals(and(necessary(not(A)),B)),"box and not");
+        require(e.parse("not necessarily A").equals(not(necessary(A))),"not and box");
+        require(e.parse("possibly necessarily possibly A").equals(possible(necessary(possible(A)))),"mixed modalities");
+        require(e.parse("necessarily r only possibly A").equals(necessary(df.getOWLObjectAllValuesFrom(r,possible(A)))),
             "modal filler");
-        require(e.parse("possible inverse r some necessary A").equals(possible(
+        require(e.parse("possibly inverse r some necessarily A").equals(possible(
             df.getOWLObjectSomeValuesFrom(r.getInverseProperty(),necessary(A)))),"inverse restriction");
-        require(e.parse("necessary r exactly 2 possible A and B").equals(and(necessary(
+        require(e.parse("necessarily r exactly 2 possibly A and B").equals(and(necessary(
             df.getOWLObjectExactCardinality(2,r,possible(A))),B)),"qualified cardinality");
-        require(e.parse("necessary r max 1 or B").equals(or(necessary(df.getOWLObjectMaxCardinality(1,r)),B)),
+        require(e.parse("necessarily r max 1 or B").equals(or(necessary(df.getOWLObjectMaxCardinality(1,r)),B)),
             "unqualified cardinality");
-        require(e.parse("necessary {alice}").equals(necessary(one)),"nominal operand");
-        String ordinary = "'necessary' :necessary <urn:possible> \"necessary storm\" # necessary";
+        require(e.parse("necessarily {alice}").equals(necessary(one)),"nominal operand");
+        String ordinary = "'necessarily' :possibly <urn:necessarily> \"possibly storm\" # necessarily";
         require(Manchester.read(ordinary).equals(ordinary),"quoted or prefixed names and comments");
-        try { e.parse("necessary"); throw new AssertionError("missing box operand"); }
-        catch (IllegalArgumentException expected) { require(expected.getMessage().contains("necessary"),expected.toString()); }
+        for (String keyword : List.of("possibly","necessarily")) {
+            try { e.parse(keyword); throw new AssertionError("missing operand after " + keyword); }
+            catch (IllegalArgumentException expected) {
+                require(expected.getMessage().equals("Missing operand after " + keyword),expected.toString());
+            }
+        }
 
         for (String bad : List.of("[] owl:necessityOf :A, :B", "[] owl:necessityOf :A ; owl:possibilityOf :B",
                 "[] owl:necessityOf :A ; owl:complementOf :B", "[] owl:necessityOf \"A\"",
@@ -263,12 +271,12 @@ final class S5Test {
             OWLReasoner engine = new ReasonerInfo.Factory().createReasoner(o);
             try {
                 OWLNamedIndividual sky = e.getOWLIndividual("sky"), lee = e.getOWLIndividual("lee");
-                for (String c : List.of("necessary (Pilot or Navigator)","necessary possible Pilot",
-                        "necessary possible Navigator","not necessary Pilot","not necessary Navigator"))
+                for (String c : List.of("necessarily (Pilot or Navigator)","necessarily possibly Pilot",
+                        "necessarily possibly Navigator","not necessarily Pilot","not necessarily Navigator"))
                     require(engine.isEntailed(df.getOWLClassAssertionAxiom(e.parse(c),sky)),path + " sky " + c);
                 require(engine.isEntailed(df.getOWLClassAssertionAxiom(e.parse("worksWith value sky"),lee)),
                     "symmetry at the point");
-                require(!engine.isEntailed(df.getOWLClassAssertionAxiom(e.parse("necessary (worksWith value sky)"),lee)),
+                require(!engine.isEntailed(df.getOWLClassAssertionAxiom(e.parse("necessarily (worksWith value sky)"),lee)),
                     "symmetry does not force persistence");
             } finally { engine.dispose(); }
             for (OWLDocumentFormat format : List.of(new ManchesterSyntaxDocumentFormat(),

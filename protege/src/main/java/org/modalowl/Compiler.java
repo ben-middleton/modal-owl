@@ -109,7 +109,7 @@ final class Compiler {
         @Override public void visit(OWLAnonymousIndividual a) { setLastObject(a); }
 
         @Override public void visit(OWLObjectProperty p) {
-            if (modal(p)) throw new IllegalArgumentException("The internal modal property is reserved for possible and necessary.");
+            if (modal(p)) throw new IllegalArgumentException("The internal modal property is reserved for 'possibly' and 'necessarily'.");
             super.visit(p);
         }
 

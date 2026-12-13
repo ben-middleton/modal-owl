@@ -4,8 +4,8 @@ ModalOWL ships two reasoners in one Protégé Desktop plugin. Both are also avai
 
 | Protégé reasoner | Language | Accessibility | CLI | Paper |
 | --- | --- | --- | --- | --- |
-| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possible` | S4, reflexive and transitive | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
-| **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possible` and `necessary` | S5, reflexive, transitive and symmetric | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
+| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possibly` | S4, reflexive and transitive | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
+| **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possibly` and `necessarily` | S5, reflexive, transitive and symmetric | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
 
 Both reasoners distinguish facts at the actual world from laws that hold at every accessible world. The choice of reasoner can change the answer even when an ontology uses only EL constructors and possibility.
 
@@ -19,8 +19,8 @@ Build with Python 3, Rust and Cargo, a JDK supporting `javac --release 11` and P
 
 ```sh
 python3 protege/build.py
-./modalowl --el subclass examples/actual.omn Child 'possible (Adult and possible Child)'  # false
-./modalowl --dl subclass examples/actual.omn Child 'possible (Adult and possible Child)'  # true
+./modalowl --el subclass examples/actual.omn Child 'possibly (Adult and possibly Child)'  # false
+./modalowl --dl subclass examples/actual.omn Child 'possibly (Adult and possibly Child)'  # true
 ```
 
 Run the build once after cloning. It creates `protege/build/modalowl.jar` for both reasoners and the classpath used by `./modalowl`. Git ignores the generated files in `protege/build/` and `target/`. Keep any plugin backups outside those directories.
@@ -31,14 +31,14 @@ Use Modal DL for necessity, negation, unions, universal restrictions, qualified 
 
 ```sh
 ./modalowl consistent examples/crew.omn                                         # true
-./modalowl instance examples/crew.ttl sky 'necessary (Pilot or Navigator)'     # true
-./modalowl instance examples/crew.omn sky 'necessary Pilot'                    # false
-./modalowl instance examples/crew.omn sky 'necessary possible Pilot'           # true
+./modalowl instance examples/crew.ttl sky 'necessarily (Pilot or Navigator)'   # true
+./modalowl instance examples/crew.omn sky 'necessarily Pilot'                  # false
+./modalowl instance examples/crew.omn sky 'necessarily possibly Pilot'         # true
 ./modalowl instance examples/crew.ttl lee 'worksWith value sky'                # true
-./modalowl instance examples/crew.ttl lee 'necessary (worksWith value sky)'    # false
+./modalowl instance examples/crew.ttl lee 'necessarily (worksWith value sky)'  # false
 ```
 
-In the crew ontology ([Manchester](examples/crew.omn) · [Turtle](examples/crew.ttl)), Sky is currently a navigator and could be a pilot. The two classes are disjoint. Sky belongs to `Qualified`, defined as `necessary (Pilot or Navigator)` via the class `Crew`. The role can change even though membership in the union is necessary. S5 also guarantees that the possibility of being a pilot persists at every accessible world.
+In the crew ontology ([Manchester](examples/crew.omn) · [Turtle](examples/crew.ttl)), Sky is currently a navigator and could be a pilot. The two classes are disjoint. Sky belongs to `Qualified`, defined as `necessarily (Pilot or Navigator)` via the class `Crew`. The role can change even though membership in the union is necessary. S5 also guarantees that the possibility of being a pilot persists at every accessible world.
 
 The ontology declares `worksWith` symmetric. The asserted edge from Sky to Lee implies a reverse edge at the actual world. The symmetry law applies everywhere, while the edge itself can be absent elsewhere.
 
@@ -46,9 +46,9 @@ The ontology declares `worksWith` symmetric. The asserted edge from Sky to Lee i
 
 1. Copy `protege/build/modalowl.jar` into Protégé’s `plugins/` directory, replacing any older ModalOWL bundle. Restart Protégé. The JAR contains the native EL engine for the build machine’s OS and CPU. Build once per target platform.
 2. Open a Manchester, Turtle or RDF/XML document using **File → Open…**. The plugin also handles imports resolved through the ontology catalog.
-3. Select **Reasoner → Modal EL** or **Reasoner → Modal DL**, then **Reasoner → Start reasoner**. Both choices use the same document formats and editors. Modal EL reports a profile error if the ontology uses `necessary` or other constructs outside its fragment.
-4. Under **Entities → Classes**, use **+** beside **SubClass Of** or **Equivalent To**. Try `possible Adult` with either reasoner. With Modal DL the editor also accepts `necessary (Pilot or Navigator)` and `possible (Pilot and (worksWith exactly 1 Pilot))`. For a complex left side, use **General class axioms**, for example `possible Pilot SubClassOf necessary possible Pilot`.
-5. Synchronize the reasoner after edits. Saving in any of the three formats writes the public modal syntax.
+3. Select **Reasoner → Modal EL** or **Reasoner → Modal DL**, then **Reasoner → Start reasoner**. Both choices use the same document formats and editors. Modal EL reports a profile error if the ontology uses `necessarily` or other constructs outside its fragment.
+4. Under **Entities → Classes**, use **+** beside **SubClass Of** or **Equivalent To**. Try `possibly Adult` with either reasoner. With Modal DL the editor also accepts `necessarily (Pilot or Navigator)` and `possibly (Pilot and (worksWith exactly 1 Pilot))`. For a complex left side, use **General class axioms**, for example `possibly Pilot SubClassOf necessarily possibly Pilot`.
+5. Synchronize the reasoner after edits. Saving in any of the three formats writes the public modal syntax. Turtle exports use the OWLAPI layout, with sections for classes, properties and individuals, inline expressions and compact lists.
 
 ## Command-line reference
 
@@ -64,13 +64,13 @@ Place `--el` or `--dl` before the command. Omitting the flag selects Modal DL. T
 
 Quote Manchester expressions containing spaces or braces. An ambiguous short name can be written as a full IRI in angle brackets. A `false` entailment answer means a counterexample exists. For inconsistent ontologies `consistent` returns `false` and other commands return `inconsistent`. Input errors are reported on standard error with a nonzero exit status.
 
-The weather example ([Manchester](examples/weather.omn) · [Turtle](examples/weather.ttl)) has `Storm SubClassOf WeatherEvent` and `ForecastedStorm SubClassOf possible Storm`. The storm witness is also a weather event, so the forecast implies a possible weather event. Being a weather event at the point of the forecast is a stronger conclusion.
+The weather example ([Manchester](examples/weather.omn) · [Turtle](examples/weather.ttl)) has `Storm SubClassOf WeatherEvent` and `ForecastedStorm SubClassOf possibly Storm`. The storm witness is also a weather event, so the forecast implies a possible weather event. Being a weather event at the point of the forecast is a stronger conclusion.
 
 ```sh
-./modalowl subclass examples/weather.omn 'possible Storm' 'possible WeatherEvent'  # true
+./modalowl subclass examples/weather.omn 'possibly Storm' 'possibly WeatherEvent'  # true
 ./modalowl subclass examples/weather.ttl ForecastedStorm PossibleWeatherEvent      # true
 ./modalowl subclass examples/weather.ttl ForecastedStorm WeatherEvent              # false
-./modalowl subclass examples/weather.ttl 'possible Storm' 'necessary possible Storm'  # true
+./modalowl subclass examples/weather.ttl 'possibly Storm' 'necessarily possibly Storm'  # true
 ./modalowl classify examples/weather.ttl
 ```
 
@@ -78,15 +78,17 @@ The weather example ([Manchester](examples/weather.omn) · [Turtle](examples/wea
 
 ### Class expressions
 
-Modal EL accepts `possible` wherever its profile permits a class expression. Modal DL accepts both operators wherever OWL 2 DL permits a class expression, including in domains, object property ranges, assertions, keys and other modal expressions. Both bind more tightly than `and` or `or` in [Manchester syntax](https://www.w3.org/TR/owl2-manchester-syntax/).
+Modal EL accepts `possibly` wherever its profile permits a class expression. Modal DL accepts `possibly` and `necessarily` wherever OWL 2 DL permits a class expression, including in domains, object property ranges, assertions, keys and other modal expressions. Both operators bind more tightly than `and` or `or` in [Manchester syntax](https://www.w3.org/TR/owl2-manchester-syntax/).
+
+In older Manchester files and queries, change the operator `possible` to `possibly` and `necessary` to `necessarily`. Leave entity names, quoted text and RDF predicates unchanged.
 
 | Expression | Meaning for an object at a world |
 | --- | --- |
-| `possible A and B` | The object is currently a `B` and can be an `A`. |
-| `possible (A and B)` | It is both an `A` and a `B` in a single accessible world. |
-| `possible A and possible B` | It satisfies each class somewhere. The witnesses may be different worlds. |
-| `necessary (A or B)` | Wherever it exists in the accessible worlds, it satisfies at least one of the two classes. |
-| `necessary not A` | It cannot be an `A`. |
+| `possibly A and B` | The object is currently a `B` and can be an `A`. |
+| `possibly (A and B)` | It is both an `A` and a `B` in a single accessible world. |
+| `possibly A and possibly B` | It satisfies each class somewhere. The witnesses may be different worlds. |
+| `necessarily (A or B)` | Wherever it exists in the accessible worlds, it satisfies at least one of the two classes. |
+| `necessarily not A` | It cannot be an `A`. |
 
 In [RDF](https://www.w3.org/TR/owl2-mapping-to-rdf/), each modal expression is a class blank node with exactly one operand. The extension predicates are `http://www.w3.org/2002/07/owl#possibilityOf` and `http://www.w3.org/2002/07/owl#necessityOf`. They require a modal-aware parser.
 
@@ -106,44 +108,44 @@ Names are rigid. Two names can denote the same object, and then they always agre
 
 Use `owl:sameAs` in RDF to assert that two names have the same identity. Both reasoners reject `owl:sameAs` as the property in a class restriction. To select the object named `a` use `{a}`. Because both names must exist at the actual world, even the one-way inclusion `{a} SubClassOf {b}` forces their identities to coincide.
 
-In the [station example](examples/presence.omn) ([Turtle](examples/presence.ttl)), the station can exist without the lab. The lab must exist at the actual world. The class `WithoutLab` can therefore have an instance elsewhere even though it is unsatisfiable here. Both reasoners distinguish these cases. The last query also uses Modal DL's `necessary` operator.
+In the [station example](examples/presence.omn) ([Turtle](examples/presence.ttl)), the station can exist without the lab. The lab must exist at the actual world. The class `WithoutLab` can therefore have an instance elsewhere even though it is unsatisfiable here. Both reasoners distinguish these cases. The last query also uses Modal DL's `necessarily` operator.
 
 ```sh
 ./modalowl --el instance examples/presence.omn station 'owl:topObjectProperty some {lab}'  # true
 ./modalowl --dl satisfiable examples/presence.ttl WithoutLab                             # false
 ./modalowl --el subclass examples/presence.omn WithoutLab owl:Nothing                    # false
-./modalowl --dl instance examples/presence.omn station 'necessary (owl:topObjectProperty some {lab})'  # false
+./modalowl --dl instance examples/presence.omn station 'necessarily (owl:topObjectProperty some {lab})'  # false
 ```
 
 To require `lab` to exist at every accessible world, add `owl:Thing SubClassOf owl:topObjectProperty some {lab}`. This would make the station example inconsistent. Adding this law for each name recovers the earlier convention that all names persist. Unnamed objects can still come and go.
 
 ### Modal operators
 
-For an object `x` in the current world, `possible C` holds when `x` belongs to `C` in some accessible world. Both reasoners use reflexive and transitive accessibility. Modal DL also requires symmetry, so every world reachable from the actual world sees the same collection of worlds. Its `necessary C` holds when `x` belongs to `C` at **every accessible world where it exists**. The following laws hold in Modal DL.
+For an object `x` in the current world, `possibly C` holds when `x` belongs to `C` in some accessible world. Both reasoners use reflexive and transitive accessibility. Modal DL also requires symmetry, so every world reachable from the actual world sees the same collection of worlds. Its `necessarily C` holds when `x` belongs to `C` at **every accessible world where it exists**. The following laws hold in Modal DL.
 
 | Law | Entailment or equivalence |
 | --- | --- |
-| Duality | `necessary C ≡ not possible not C` |
-| Reflexivity | `necessary C ⊑ C ⊑ possible C` |
-| Repetition | `possible possible C ≡ possible C` and `necessary necessary C ≡ necessary C` |
-| S5 | `necessary possible C ≡ possible C` and `possible necessary C ≡ necessary C` |
-| Rigidity | `possible {a} ≡ {a} ≡ necessary {a}` |
+| Duality | `necessarily C ≡ not possibly not C` |
+| Reflexivity | `necessarily C ⊑ C ⊑ possibly C` |
+| Repetition | `possibly possibly C ≡ possibly C` and `necessarily necessarily C ≡ necessarily C` |
+| S5 | `necessarily possibly C ≡ possibly C` and `possibly necessarily C ≡ necessarily C` |
+| Rigidity | `possibly {a} ≡ {a} ≡ necessarily {a}` |
 
 Class inclusions, equivalences, disjointness, property laws, keys and datatype definitions hold in every accessible world. The [OWL 2 DL global restrictions](https://www.w3.org/TR/owl2-syntax/#Global_Restrictions_on_Axioms_in_OWL_2_DL) still apply. For example, a symmetric role can occur in a qualified count if simple, while a transitive role cannot. The reasoner checks the imports closure and query expressions and reports profile violations. SWRL rules are outside the profile. The [DL paper, §5](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=9) specifies the regularity condition on role chains used for the complexity bounds.
 
 ## ABox semantics
 
-The **ABox** describes individual objects. ModalOWL evaluates class assertions and all positive and negative property assertions together at one world, called the **actual world**. Imported assertions apply at that same world. Ordinary facts can vary across worlds. An assertion that contains `possible` or `necessary` can constrain other worlds through the operator.
+The **ABox** describes individual objects. ModalOWL evaluates class assertions and all positive and negative property assertions together at one world, called the **actual world**. Imported assertions apply at that same world. Ordinary facts can vary across worlds. An assertion that contains `possibly` or `necessarily` can constrain other worlds through the operator.
 
 ### Class assertions
 
-In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examples/actual.omn)), `:p a :Child .` says that `p` is a child at the actual world. The law `Child SubClassOf possible Adult` requires a world where that same individual is an adult. Since `Child` and `Adult` are disjoint, this must be another accessible world.
+In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examples/actual.omn)), `:p a :Child .` says that `p` is a child at the actual world. The law `Child SubClassOf possibly Adult` requires a world where that same individual is an adult. Since `Child` and `Adult` are disjoint, this must be another accessible world.
 
 ```sh
 ./modalowl instance examples/actual.omn p Child              # true
 ./modalowl instance examples/actual.omn p Adult              # false
-./modalowl instance examples/actual.omn p 'possible Adult'   # true
-./modalowl instance examples/actual.omn p 'necessary Child'  # false
+./modalowl instance examples/actual.omn p 'possibly Adult'   # true
+./modalowl instance examples/actual.omn p 'necessarily Child'  # false
 ./modalowl subclass examples/actual.omn '{p}' Child          # false
 ```
 
@@ -160,21 +162,21 @@ The [train example](examples/properties.omn) uses all four kinds of property ass
 | Positive data property | `:platform 1` | The train has platform number 1. |
 | Negative data property | `not :platform 2` | The train cannot have platform number 2 here. |
 
-The train also has type `possible (AtSouth and (platform value 2))`. Both conditions must hold together in some accessible world. Each negative fact rules out only the specified edge at the actual world. The separate rule for names ensures the endpoints of an object property assertion exist there.
+The train also has type `possibly (AtSouth and (platform value 2))`. Both conditions must hold together in some accessible world. Each negative fact rules out only the specified edge at the actual world. The separate rule for names ensures the endpoints of an object property assertion exist there.
 
 ```sh
 ./modalowl consistent examples/properties.omn                                      # true
 ./modalowl instance examples/properties.omn train 'at value north'                  # true
 ./modalowl subclass examples/properties.omn '{train}' 'at value north'              # false
 ./modalowl satisfiable examples/properties.omn '{train} and (platform value 2)'     # false
-./modalowl instance examples/properties.omn train 'possible (platform value 2)'     # true
+./modalowl instance examples/properties.omn train 'possibly (platform value 2)'     # true
 ```
 
 Under the open-world assumption, a missing fact can be unknown. To check a positive assertion, use `instance` with a `value` restriction. To check a negative assertion, ask whether the individual could have that value at the actual world. A `false` answer to the `satisfiable` query above establishes the denial. A `false` answer to an `instance` query alone would leave that question open.
 
 ### Necessary facts and keys
 
-An assertion of `necessary C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires a North edge wherever the train exists. This also requires North to exist at each such world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
+An assertion of `necessarily C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires a North edge wherever the train exists. This also requires North to exist at each such world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
 
 **Keys remain necessary.** A key compares present named subjects within each accessible world. A shared object value must also be present and named there. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
 
@@ -192,15 +194,15 @@ S4 permits an accessible world to have fewer reachable worlds than the actual on
 
 The [compiler](protege/src/main/java/org/modalowl/Compiler.java) translates modal expressions to ordinary OWL 2 DL queries. The [S5 decision procedure](protege/src/main/java/org/modalowl/S5.java) uses [HermiT](protege/src/main/java/org/modalowl/LocalDl.java) for the local consistency checks.
 
-When the laws and query permit it, a fresh reflexive, symmetric, transitive counterpart property implements `possible` with `some` and `necessary` with `only`. The property never enters a count or a self restriction. This is sufficient for many ontologies, including the weather example.
+When the laws and query permit it, a fresh reflexive, symmetric, transitive counterpart property implements `possibly` with `some` and `necessarily` with `only`. The property never enters a count or a self restriction. This is sufficient for many ontologies, including the weather example.
 
-Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possible {a}`. The general procedure shares the equality of names across worlds and the truth of modal subexpressions across occurrences of each object. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
+Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possibly {a}`. The general procedure shares the equality of names across worlds and the truth of modal subexpressions across occurrences of each object. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
 
 The [two-successor example](examples/successors.omn) from the [Modal DL paper, Example 4](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=8) requires two distinct successors in `A`. They can share the same possibilities without counting as one object.
 
 ```sh
 ./modalowl --dl consistent examples/successors.omn                                 # true
-./modalowl --dl instance examples/successors.omn a 'r min 2 (necessary possible E)'  # true
+./modalowl --dl instance examples/successors.omn a 'r min 2 (necessarily possibly E)'  # true
 ./modalowl --dl instance examples/successors.omn a 'r min 2 E'                        # false
 ./modalowl --dl satisfiable examples/successors.omn C                                # false
 ```

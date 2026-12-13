@@ -18,7 +18,8 @@ import org.semanticweb.owlapi.model.OWLRuntimeException;
 
 final class ModalRdf {
     private static final ValueFactory VF = SimpleValueFactory.getInstance();
-    private static final IRI POSSIBLE = owl("possibilityOf"), NECESSARY = owl("necessityOf"), ON = owl("onProperty"),
+    static final IRI POSSIBLE = owl("possibilityOf"), NECESSARY = owl("necessityOf");
+    private static final IRI ON = owl("onProperty"),
         SOME = owl("someValuesFrom"), ONLY = owl("allValuesFrom"), CLASS = owl("Class"), RESTRICTION = owl("Restriction"),
         ROLE = VF.createIRI(Compiler.MODAL_ROLE.toString()), TYPE = VF.createIRI(Namespaces.RDF.toString() + "type");
     private static final IRI FIRST = VF.createIRI(Namespaces.RDF+"first"), REST = VF.createIRI(Namespaces.RDF+"rest");

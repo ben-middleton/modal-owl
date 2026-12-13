@@ -6,13 +6,13 @@ ObjectProperty: :r
 
 Class: :A
     DisjointWith: :E
-    SubClassOf: possible :E
+    SubClassOf: possibly :E
 
 Class: :E
-    SubClassOf: possible :A
+    SubClassOf: possibly :A
 
 Class: :C
-    SubClassOf: possible :Z
+    SubClassOf: possibly :Z
 
 Class: :Z
     SubClassOf: owl:Nothing

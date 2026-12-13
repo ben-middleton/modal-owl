@@ -90,7 +90,7 @@ After the [usual build](../README.md#try-it), run these commands from the reposi
 ./modalowl consistent examples/actual.ttl                      # true
 ./modalowl instance examples/actual.ttl p Child               # true
 ./modalowl subclass examples/actual.ttl '{p}' Child           # false
-./modalowl instance examples/actual.omn p 'possible Adult'  # true
+./modalowl instance examples/actual.omn p 'possibly Adult'  # true
 ./modalowl satisfiable examples/actual.omn '{p} and Adult'  # false
 ./modalowl subclass examples/actual.omn '{p} and Adult' owl:Nothing  # false
 ```

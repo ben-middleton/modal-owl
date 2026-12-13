@@ -10,7 +10,7 @@ Class: :WithoutLab
     DisjointWith: owl:topObjectProperty some {:lab}
 
 Individual: :station
-    Types: possible :WithoutLab
+    Types: possibly :WithoutLab
 
 Individual: :lab
 Individual: :backup
