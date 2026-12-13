@@ -34,6 +34,16 @@ theorem exists_here (f : Frame (v.sig m) d) (c : Expr v) (w x) (h : eval f c w x
   induction c <;> simp only [eval] at h
   all_goals first | exact h | exact h.1 | contradiction | apply_assumption; exact h.1
 
+theorem diamond_refl (f : Frame (v.sig m) d) (c : Expr v) (w x)
+    (h : eval f c w x) : eval f (.diamond c) w x :=
+  ⟨exists_here f c w x h,f.poss_refl _ w x h⟩
+
+theorem diamond_idem (f : Frame (v.sig m) d) (c : Expr v) (w x) :
+    eval f (.diamond (.diamond c)) w x ↔ eval f (.diamond c) w x := by
+  refine ⟨?_,diamond_refl f _ w x⟩
+  rintro ⟨hx,u,hu,y,e,_,h⟩
+  exact ⟨hx,(f.poss_idem (eval f c) w x).mp ⟨u,hu,y,e,h⟩⟩
+
 theorem diamond_nominal (f : Frame (v.sig m) d) (a : Fin v.rigid) (w x) :
     eval f (.diamond (.nom (.inl a))) w x ↔ eval f (.nom (.inl a)) w x := by
   refine ⟨?_,fun h => ⟨h.1,f.poss_refl _ w x h⟩⟩
@@ -323,7 +333,6 @@ theorem compile_correct (o : OWLSource v) (rigid : v.flexible = 0) (scope)
     have yes := h (pad f o.normalize.expressions) w (pad_model f o rigid w ok)
     cases scope <;> simpa only [compile,Scope.atWorld,guard_eval,pad_eval] using yes
 
-
 theorem translation_correct (o : OWLSource v) (rigid : v.flexible = 0) (scope)
     (d : DataMap (v.sig m)) :
     Entails o scope d ↔ ¬∃ f : Frame _ d, (Pointed.translate (compile o) scope).counter f :=
@@ -339,6 +348,48 @@ theorem instance_test (a : Fin v.rigid) (c : Expr v) :
   · rintro h f w ok _ ⟨_,rfl⟩
     exact h f w ok
   · exact fun h f w ok => h f w ok _ ⟨ok.1.2 a,rfl⟩
+
+theorem necessary_instance (a : Fin v.rigid) (c : Expr v) :
+    (∀ (f : Frame _ d) w, Models ks f w → ∀ u, f.acc w u →
+      live f u ((f.loc u).name (.inl a)) → eval f c u ((f.loc u).name (.inl a))) ↔
+      Entails ⟨ks,.nom (.inl a),c⟩ .necessary d := by
+  constructor
+  · rintro h f w ok u hu _ ⟨hx,rfl⟩
+    exact h f w ok u hu hx
+  · exact fun h f w ok u hu hx => h f w ok u hu _ ⟨hx,rfl⟩
+
+/-- A single inclusion of rigid nominals tests identity. The point
+supplies an occurrence, and rigidity carries equality even to worlds
+where neither nominal has a member. -/
+theorem nominal_inclusion (a b : Fin v.rigid) :
+    Entails ⟨ks,.nom (.inl a),.nom (.inl b)⟩ .necessary d ↔
+      ∀ (f : Frame _ d) w, Models ks f w → ∀ u,
+        (f.loc u).name (.inl a) = (f.loc u).name (.inl b) := by
+  rw [← necessary_instance]
+  constructor
+  · intro h f w ok u
+    have e := (h f w ok w (f.refl w) (ok.1.2 a)).2
+    exact f.inj u ((f.rigid u w a).trans ((congrArg (f.place w) e).trans (f.rigid w u b)))
+  · exact fun h f w ok u _ hx => ⟨hx,h f w ok u⟩
+
+theorem object_test (a b : Fin v.rigid) (r : Role) :
+    (∀ (f : Frame _ d) w, Models ks f w →
+      (f.loc w).rel r ((f.loc w).name (.inl a)) ((f.loc w).name (.inl b))) ↔
+      Entails ⟨ks,.nom (.inl a),hasObjectValue r (.inl b)⟩ .here d := by
+  rw [←instance_test]
+  constructor
+  · exact fun h f w ok => ⟨ok.1.2 a,_,h f w ok,ok.1.2 b,rfl⟩
+  · intro h f w ok
+    obtain ⟨_,_,edge,_,rfl⟩ := h f w ok
+    exact edge
+
+theorem data_test (a : Fin v.rigid) (r : DRole) (i : Literal v) :
+    (∀ (f : Frame _ d) w, Models ks f w →
+      (f.loc w).dataRel r ((f.loc w).name (.inl a)) (d.lit i)) ↔
+      Entails ⟨ks,.nom (.inl a),hasDataValue r i⟩ .here d := by
+  rw [←instance_test]
+  simp only [hasDataValue,eval,liftRange,DR.holds,exists_eq_right]
+  exact ⟨fun h f w ok => ⟨ok.1.2 a,h f w ok⟩,fun h f w ok => (h f w ok).2⟩
 
 theorem negative_object_test (a b : Fin v.rigid) (r : Role) :
     (∀ (f : Frame _ d) w, Models ks f w →

@@ -53,9 +53,45 @@ final class ExhaustiveS5Test {
         return (worlds & 0b1001) | ((worlds & 0b0010) << 1) | ((worlds & 0b0100) >> 1);
     }
 
+    // Here A and B observe the local existence of p and q. The domain
+    // is one of {p}, {q}, {p,q}. The actual world must be the last of
+    // these. Each subject sees exactly the worlds in which it occurs.
+    private static void varying(OWLNamedIndividual p, OWLNamedIndividual q) throws Exception {
+        OWLObjectProperty u = df.getOWLTopObjectProperty();
+        OWLOntology o = manager().createOntology(Set.of(
+            df.getOWLDifferentIndividualsAxiom(p,q),
+            df.getOWLSubClassOfAxiom(df.getOWLThing(),df.getOWLObjectOneOf(p,q)),
+            df.getOWLEquivalentClassesAxiom(A,df.getOWLObjectHasValue(u,p)),
+            df.getOWLEquivalentClassesAxiom(B,df.getOWLObjectSomeValuesFrom(u,df.getOWLObjectOneOf(q)))));
+        OWLReasoner r = ModalOWL.dlReasonerFactory().createReasoner(o);
+        try {
+            require(r.isConsistent(),"varying two-name cluster");
+            Random random = new Random(903);
+            for (int i = 0; i < 24; i++) {
+                OWLClassExpression x = formula(random,4), y = formula(random,3);
+                boolean sat = false, inclusion = true, atP = true, atQ = true;
+                for (int worlds = 0b1000; worlds <= 0b1110; worlds += 2) {
+                    int pWorlds = worlds & 0b1010, qWorlds = worlds & 0b1100;
+                    int leftP = extension(x,pWorlds), leftQ = extension(x,qWorlds);
+                    sat |= ((leftP | leftQ) & 0b1000) != 0;
+                    atP &= (leftP & 0b1000) != 0;
+                    atQ &= (leftQ & 0b1000) != 0;
+                    inclusion &= (leftP & ~extension(y,pWorlds)) == 0
+                        && (leftQ & ~extension(y,qWorlds)) == 0;
+                }
+                require(r.isSatisfiable(x) == sat,"varying satisfiability of " + x);
+                require(r.isEntailed(df.getOWLClassAssertionAxiom(x,p)) == atP,"varying p in " + x);
+                require(r.isEntailed(df.getOWLClassAssertionAxiom(x,q)) == atQ,"varying q in " + x);
+                require(r.isEntailed(df.getOWLSubClassOfAxiom(x,y)) == inclusion,
+                    "varying inclusion of " + x + " in " + y);
+            }
+        } finally { r.dispose(); }
+    }
+
     static void run() throws Exception {
         OWLNamedIndividual p = df.getOWLNamedIndividual(IRI.create(BASE+"p"));
         OWLNamedIndividual q = df.getOWLNamedIndividual(IRI.create(BASE+"q"));
+        varying(p,q);
         OWLObjectProperty edge = df.getOWLObjectProperty(IRI.create(BASE+"partner"));
         OWLClassExpression law = df.getOWLObjectUnionOf(df.getOWLObjectComplementOf(A),possible(B));
         OWLAxiom gci = df.getOWLSubClassOfAxiom(df.getOWLThing(),law);

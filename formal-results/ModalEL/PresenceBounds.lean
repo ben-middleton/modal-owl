@@ -71,4 +71,19 @@ theorem compile_size (o : OWLSource v) : (compile o).nodes ≤ budget o.nodes :=
     List.map_append,sumAppend,List.length_append] at normal cost extra ⊢
   omega
 
+def sourceBudget (n : Nat) := normalizedBudget (budget n) + 8 * budget n + 12
+
+theorem translation_bound (o : OWLSource v) (scope) :
+    (Pointed.translate (compile o) scope).nodes ≤ sourceBudget o.nodes := by
+  let src := Pointed.translate (compile o) scope
+  have h := compile_size o
+  have normal : normalizedBudget (compile o).nodes ≤ normalizedBudget (budget o.nodes) :=
+    Nat.add_le_add h (Nat.mul_le_mul (Nat.mul_le_mul h (Nat.mul_le_mul_left 2
+      (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) _))) (by omega))
+  have len : (compile o).axioms.length ≤ (compile o).nodes := by
+    unfold OWLSource.nodes; omega
+  have bound : src.nodes ≤ normalizedBudget (budget o.nodes) + 8 * budget o.nodes + 12 :=
+    Nat.le_trans (Pointed.translation_bound (compile o) scope) (by omega)
+  exact bound
+
 end ModalEL.Presence

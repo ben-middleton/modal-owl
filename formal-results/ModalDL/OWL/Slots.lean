@@ -8,28 +8,48 @@ theorem clean {f : A → Expr s} (xs : List A) (h : ∀ a, bodies (f a)=[]) :
     bodies (union (xs.map f))=[] := by
   induction xs <;> simp [union,Term.allOf,bodies,h] at * <;> assumption
 
-theorem layer_bound (t : Table s) (c : Concept s) :
-    (bodies (layer (ref t) c)).length≤1 := by
+/-- Only a modal constructor introduces a label in a definition.
+Its immediate children are references, even in a duplicated count. -/
+def modal : Concept s → Nat
+  | .possible _ | .necessary _ => 1
+  | _ => 0
+
+theorem layer_count (t : Table s) (c : Concept s) :
+    (bodies (layer (ref t) c)).length = modal c := by
   cases c with
-  | oneOf as => rw [layer,clean as (fun _ => rfl)]; exact Nat.zero_le _
-  | card op _ _ _ | dataCard op _ _ _ => cases op <;> exact Nat.zero_le _
-  | _ => first | exact Nat.zero_le _ | exact Nat.le_refl 1
+  | oneOf as => rw [layer,clean as (fun _ => rfl)]; rfl
+  | card op _ _ _ | dataCard op _ _ _ => cases op <;> rfl
+  | _ => rfl
+
+theorem modal_bound (c : Concept s) : modal c ≤ 1 := by
+  cases c <;> simp [modal]
+
+theorem layer_bound (t : Table s) (c : Concept s) :
+    (bodies (layer (ref t) c)).length ≤ 1 := by
+  rw [layer_count]
+  exact modal_bound c
 
 def occurrencesAt (l : List (Expr s × Expr s)) :=
   ((l.map Prod.fst).flatMap bodies).length+((l.map Prod.snd).flatMap bodies).length
 
-theorem def_bound (t : Table s) : occurrencesAt (definitions t) ≤ 2*t.length := by
+theorem def_count (t : Table s) : occurrencesAt (definitions t) = 2*total modal t := by
   have aux (xs : Table s) : occurrencesAt (xs.flatMap
-      (fun c => [(ref t c,layer (ref t) c),(layer (ref t) c,ref t c)])) ≤ 2*xs.length := by
+      (fun c => [(ref t c,layer (ref t) c),(layer (ref t) c,ref t c)])) = 2*total modal xs := by
     induction xs with
-    | nil => exact Nat.le_refl 0
+    | nil => rfl
     | cons c xs ih =>
-      have := layer_bound t c
       simp only [occurrencesAt,List.flatMap_cons,List.cons_append,List.nil_append,
         List.map_cons,List.length_cons,List.length_append,show bodies (ref t c)=[] by rfl,
-        List.length_nil] at *
+        List.length_nil,layer_count,total_cons] at *
       omega
   exact aux t
+
+theorem modal_total (t : Table s) : total modal t ≤ t.length := by
+  simpa using total_bound modal (xs:=t) (fun c _ => modal_bound c)
+
+theorem def_bound (t : Table s) : occurrencesAt (definitions t) ≤ 2*t.length := by
+  rw [def_count]
+  exact Nat.mul_le_mul_left 2 (modal_total t)
 
 theorem empty_roots {f : A → Expr s} {xs : List A}
     (h : ∀ a ∈ xs, bodies (f a)=[]) : (xs.map f).flatMap bodies=[] := by
@@ -56,8 +76,8 @@ theorem assertions (t : Table s) (a : Fact s) : bodies (a.actual t)=[] := by
 theorem keys (t : Table s) (l : Law s) : ∀ k ∈ l.keys t, bodies k.cls=[] := by
   cases l <;> simp [Law.keys,Key.map,ref,bodies]
 
-theorem normalized (o : Document s) (t : Table s) :
-    ((o.normalize t).input.roots.flatMap bodies).length ≤ 2*t.length := by
+theorem normalized_count (o : Document s) (t : Table s) :
+    ((o.normalize t).input.roots.flatMap bodies).length = 2*total modal t := by
   have c : ∀ p ∈ o.laws.flatMap (fun l => l.inclusions t),
       bodies p.1=[] ∧ bodies p.2=[] := by
     intro p hp
@@ -73,7 +93,12 @@ theorem normalized (o : Document s) (t : Table s) :
     empty_roots (f:=Key.cls) k,empty_roots (f:=fun a => Fact.actual t a)
       (fun a _ => assertions t a),List.flatMap_nil,List.nil_append,List.append_nil,
     List.length_append]
-  exact def_bound t
+  exact def_count t
+
+theorem normalized (o : Document s) (t : Table s) :
+    ((o.normalize t).input.roots.flatMap bodies).length ≤ 2*t.length := by
+  rw [normalized_count]
+  exact Nat.mul_le_mul_left 2 (modal_total t)
 
 def taskFor (o : Document s) (q : Ask s) := (q.question o).test (q.ontology o)
 

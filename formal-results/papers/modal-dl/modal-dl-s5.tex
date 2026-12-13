@@ -56,6 +56,7 @@
 \newcommand{\RBox}{\mathcal R}
 \newcommand{\figclass}[1]{\mathsf{#1}}
 \newcommand{\Urole}{\mathsf{U}}
+\newcommand{\live}{\mathsf{Live}}
 \newcommand{\Child}{\figclass{Child}}
 \newcommand{\Adult}{\figclass{Adult}}
 \newcommand{\term}[1]{\texttt{#1}}
@@ -72,7 +73,8 @@
 \begin{abstract}
 Modal DL adds possibility and necessity to OWL~2~DL class expressions.
 Assertions hold at a designated world and inclusions throughout its
-\Sfive{} cluster. A symmetric counterpart role suffices for a fragment.
+\Sfive{} cluster. Every name denotes an actual object, which may be
+absent elsewhere. A symmetric counterpart role suffices for a fragment.
 For rigid names, varying domains, keys and local cardinalities together,
 we give two decision procedures. One eliminates unsupported vectors of
 modal truths. The other translates the entire problem in polynomial time
@@ -187,12 +189,26 @@ local interpretation.
 Fix an evaluation world $w_0$. Since accessibility is an equivalence
 relation, restricting the model to the equivalence class $W$ of $w_0$
 preserves truth at all its worlds. Any two members of $W$ see each
-other. Each $w$ carries an ordinary interpretation $\I_w$ with nonempty
-object domain $\Delta_w$. The domains may overlap arbitrarily. Every
-individual name $a$ has a fixed denotation in $\bigcap_w\Delta_w$.
-Distinct names can coincide. All worlds share the data domain, datatype
-map and literal denotations. Classes and properties may vary. In
-particular, $\Urole^w=\Delta_w^2$ for the universal object property.
+other. Each $w$ has an interpretation $\I_w$ on a nonempty object
+domain $\Delta_w$. The domains may overlap arbitrarily. Each individual
+name $a$ in the closure or question, including declarations, has a
+fixed identity $a^*\in\Delta_{w_0}$. Distinct names can coincide.
+All worlds share the data domain, datatype map and literal denotations.
+Classes and properties may vary.
+
+Use the local OWL clauses on present objects. In particular
+\[
+ \Urole^w=\Delta_w^2,\qquad
+ \{a_1,\ldots,a_k\}^w=\{a_1^*,\ldots,a_k^*\}\cap\Delta_w .
+\]
+Thus the nominal $\{a\}$ is empty if $a^*$ is absent. Has-value
+restrictions use these nominal fillers. Equality and inequality of
+names compare their fixed identities even at a world where both
+nominals are empty. In particular $a=a$ remains true there.
+Since domains are nonempty, $\top\sqsubseteq\exists\Urole.\{a\}$
+requires $a$ to occur at every world. Without this law two mutually
+accessible worlds may have disjoint singleton domains, with $a^*$
+in the actual one only.
 
 For $x\in\Delta_w$ let $W_x=\{v\in W\mid x\in\Delta_v\}$. Write $C^w$
 for the extension of $C$ in $\I_w$. The two new clauses are
@@ -211,17 +227,23 @@ same at every occurrence of $x$, we obtain
  \nec\pos C\equiv\pos C,\qquad \pos\nec C\equiv\nec C.
 \]
 Repeated copies of the same modality also collapse. The guard $v\in W_x$
-matters. An absent unnamed object cannot refute necessity by its absence.
+matters for named and unnamed objects alike. A world where $x$ is
+absent cannot refute $\nec C$ for $x$. At a present object,
+$\pos\{a\}\equiv\{a\}\equiv\nec\{a\}$ follows from rigidity and reflexivity.
 
 \Needspace{10\baselineskip}
 \paragraph{Facts, laws and questions.}
 All class assertions and positive and negative property assertions hold
-at $w_0$. Anonymous individuals in them are existential witnesses shared
+at $w_0$. A negative assertion excludes exactly the specified pair from
+the corresponding relation there. Existence of all named endpoints
+follows independently from the signature condition. Anonymous
+individuals in assertions are existential witnesses shared
 within their document and standardized apart across imports. All other
 logical axioms hold at every world. In particular, a key compares values
 within a world. Its equality conclusion about names persists by rigidity.
 For a key, the subjects and the shared object values must belong to the
-local set $\named$, which contains all named denotations
+local set $\named\subseteq\Delta_w$, which contains every locally
+present named denotation
 \cite[Secs.~2.2 and 2.3.5]{direct}.
 
 Each decision problem reduces to the existence of a model with an
@@ -240,8 +262,9 @@ Failure of $C\sqsubseteq D$ & $C\sqcap\neg D$ has an instance & some $w\in W$\\
 \end{tabular}
 \end{center}
 In the last row the witness may be absent at $w_0$. The law
-$\{a\}\sqsubseteq C$ is equivalent to the assertion $(\nec C)(a)$,
-and is generally stronger than $C(a)$. The restrictions on simplicity
+$\{a\}\sqsubseteq C$ is equivalent to the assertion $(\nec C)(a)$.
+Indeed both require membership at exactly the worlds in $W_{a^*}$,
+which includes $w_0$. They are generally stronger than $C(a)$. The restrictions on simplicity
 apply to queried terms as well.
 
 Table~\ref{tab:results} distinguishes the polarity of these questions.
@@ -264,8 +287,8 @@ We study unconstrained model existence. The results place no finite bound
 on domain size. We do not consider conjunctive query answering, modal
 operators on roles or rigid ordinary properties. Related work on modal
 description logics studies different choices for names, domain variation
-and global axioms \cite{artale}. Here the names are total and rigid, and
-only class expressions introduce modal transitions.
+and global axioms \cite{artale}. Here the names are rigid and required
+at the evaluation world. Only class expressions introduce modal transitions.
 
 \section{The counterpart role}\label{sec:direct}
 
@@ -336,6 +359,88 @@ before identifying objects across interpretations.
 
 
 \section{Finite evidence for an S5 model}\label{sec:finite}
+
+\paragraph{Separating identity from local existence.}\label{par:presence}
+To handle arbitrary uses of names, give every identity a slot in each
+local interpretation. In this auxiliary semantics each name denotes
+permanently, and the domain of unnamed objects may still vary. A
+fresh predicate $\live$ selects the public domain. Add the law
+$\top\sqsubseteq\exists\Urole.\live$ and the actual assertion
+$\live(a)$ for each name $a$. Require each existential witness for
+point assertions to be present at the point as well. Such a witness
+does not become a rigid name or a participant in keys.
+
+Write $g(C)$ for the translation of a class and put
+$h(C)=\neg(\live\sqcap\neg g(C))$. The latter tests $C$ only at
+present arguments. The clauses for object quantifiers and modalities are
+\[
+\begin{aligned}
+ g(\exists r.C)&=\live\sqcap\exists r.g(C),&
+ g(\forall r.C)&=\live\sqcap\forall r.h(C),\\
+ g(\pos C)&=\live\sqcap\pos g(C),&
+ g(\nec C)&=\live\sqcap\nec h(C),\\
+ g({\bowtie} k\,r.C)&=\live\sqcap({\bowtie} k\,r.g(C)),&
+ g(\neg C)&=\live\sqcap\neg g(C).
+\end{aligned}
+\]
+Use $g(\top)=\live$, $g(\bot)=\bot$, and $g(D)=\live\sqcap D$ for
+atomic classes, enumerations, self and data restrictions. Translate
+has-value by an existential with a singleton filler. Conjunction and
+disjunction commute with $g$.
+
+Use $g$ on the arguments of class axioms, assertions, key classes
+and queries. A disjoint union can define its atomic head by the union
+of the guarded operands. Express a domain $C$ and range $D$ for $r$ by
+\[
+ \live\sqcap\exists r.\live\sqsubseteq g(C),\qquad
+ \live\sqsubseteq\forall r.h(D).
+\]
+Functionality becomes $\live\sqsubseteq({\leq}1\,r.\live)$, with
+the inverse role for inverse functionality. These counts use roles
+already required to be simple. A data domain $C$ becomes $h(C)$.
+Keep the remaining role and data laws, rigid identity constraints
+and actual property assertions. No changes to the role automata
+or data directory are needed.
+
+\paragraph{Correctness of the translation.}
+Given an auxiliary model, take $\Delta_w=\live^w$ and restrict each
+property to the present arguments. By induction $g(C)^w=C^w$ in the
+restriction. In particular only present successors contribute to a
+count, and a missing occurrence satisfies $h(C)$ for every $C$.
+A path in the restriction is an auxiliary path. Each key match in
+the restriction is an auxiliary match. The ground property facts
+retain their truth because all their arguments are present at the point.
+
+Conversely enlarge each domain with the missing slots. Choose a map
+$\pi$ back onto the present objects that fixes each of them, sending
+all missing slots to a present named object if one exists, and
+otherwise to an arbitrary present object. Pull back the relations by
+\[
+  r'(x,y)\iff r^w(\pi x,\pi y),\qquad p'(x,z)\iff p^w(\pi x,z)
+\]
+for object and data properties. This works for inverses and for
+$\Urole$. Every auxiliary path projects to an original path. The
+remaining role laws survive the pullback, and guarded counts avoid
+extra copies. In a key match its two guarded named subjects are
+present, so the chosen map takes shared named targets to present
+named targets. The original key therefore gives the required equality.
+Use the original class memberships on present objects and interpret
+any defined union head by its guarded union. This again gives the
+class equations and preserves all four answers.
+
+Each clause uses each translated child at most once. The construction
+is polynomial on the binary encoding of Section~\ref{sec:semantics}.
+For the direct procedure of Proposition~\ref{prop:direct} the same
+guards can be used. The extra universal-role law only requires
+$\live$ to be nonempty. The disjoint union preserves this condition,
+and for every permitted permutation $f$ the reconstructed world
+has the nonempty domain $f^{-1}(\live^\J)$.
+
+\paragraph{Normalization and modal labels.}
+Throughout the support tests and the simultaneous translation we work
+on these auxiliary domains. Names now refer to identity slots. A
+shared modal label can be true at a missing slot, while a public class
+is always empty there. Membership in $\live$ is a local choice.
 
 First name each class subexpression by a fresh unary predicate,
 using both inclusions of its defining equivalence at all worlds.
@@ -501,7 +606,9 @@ bits as $\pos A,\pos E,\pos Z$ and try $000$ for $a$. Start with
 all eight unnamed vectors. The four ending in $1$ fail their $Z$
 obligation. Vector $100$ needs an $A$ witness, but every such witness
 has the second bit set. Similarly $010$ fails its $E$ obligation.
-The two remaining vectors are $000$ and $110$.
+The two remaining vectors are $000$ and $110$. Here the displayed
+bits stand for the diamonds of the guarded classes, so each witness
+must be present.
 
 The point needs two distinct unnamed successors of vector $110$.
 Take both to be in $A$ at the point and in $E$ at a second world,
@@ -783,7 +890,7 @@ give the equivalence relation of a modal model.
 
 \subsection{Keys and data values}\label{sec:data}
 
-We minimize $\named$ to the denotations of the rigid names.
+In the auxiliary domains we minimize $\named$ to the rigid identity slots.
 Shrinking it to this set can only weaken key antecedents. No other
 axiom observes it. Neither temporary assertions nor the new singleton
 in the target enlarge the set used to interpret source keys.
@@ -1163,6 +1270,9 @@ of the input and certificate. The Lean verifier is total also on
 malformed certificates. Its decoding maps them to tables on which
 the same soundness argument applies.
 
+The domain translation of Section~\ref{sec:finite} preserves the role
+grammar. For a family with a polynomial automata constructor, run
+the constructor on the original input and retain the resulting bank.
 Theorem~\ref{thm:pack} and Section~\ref{sec:roles} give
 $N\le\poly(L)$ in the first regime and
 $N\le 2^{\poly(L)}$ in the second. In the latter the automata can
@@ -1357,8 +1467,12 @@ assumption.
 The upper bounds follow from Theorem~\ref{thm:upper}, taking complements
 for the two entailment questions. Use the class satisfiability
 inputs of Section~\ref{sec:grid}. The construction is modal-free.
-Every ordinary model yields a one-world cluster and each world of a
-modal model satisfies its global premises. When automata are required
+Every ordinary model yields a one-world cluster. In the reverse
+direction we may require every name in the hard instance to persist
+by adding $\top\sqsubseteq\exists\Urole.\{a\}$ for each such name.
+This preserves one-world models and makes each world an ordinary
+interpretation of the entire signature. It changes neither the class
+vocabulary nor the normalized role laws. When automata are required
 in the smaller regime we supply the trivial automata for an empty
 hierarchy.
 
@@ -1402,7 +1516,8 @@ including nested occurrences and the defined class of each disjoint
 union. Remove duplicates in a fixed traversal order. Unused declared
 classes may be included by adding $A\sqsubseteq A$.
 
-For $k$ classes ask the $k^2$ non-subsumption questions in parallel
+Collect these names before the domain translation, excluding its
+private symbols. For $k$ classes ask the $k^2$ non-subsumption questions in parallel
 and complement their answers to obtain the row-major matrix. On
 inconsistent inputs this is the all-ones matrix. The same construction
 works with a supplied list of class names.
@@ -1437,8 +1552,9 @@ It requests unnamed types as needed and permits mutual support, as
 in Example~\ref{ex:prune}. With no modal expressions the only link
 between the actual facts and a separate subclass counterexample is
 the equality pattern of the rigid names. After checking consistency,
-the laws alone suffice for classification if there are no actual facts
-or at most one rigid name.
+the auxiliary laws alone suffice for classification if there is at most
+one rigid name. With more names the implicit presence facts matter
+even when the user supplied no actual assertions.
 
 \Needspace{9\baselineskip}
 \paragraph{Lean verification.}
@@ -1458,27 +1574,38 @@ links the results below to their Lean sources \cite{repo}.
 \toprule
 Declaration within \term{ModalDL} & Verified statement\\
 \midrule
-\term{OWL.Access.ordinary} & Arbitrary S5 frames and all four tests\\
+\term{Presence.compile\_correct} & Local domains and all four tests\\
+\term{Presence.persist\_correct} & Reverse reduction for lower bounds\\
+\term{Presence.Shortcut.direct} & Counterparts with the domain guards\\
+\term{OWL.Access.ordinary} & Restriction to the accessible cluster\\
 \term{Direct.Surface.Emit.correct} & Counterpart translation and cost\\
 \term{Direct.classify}, \term{Shortcut.classify} & Independent local classification\\
 \term{DL.compile\_correct}, \term{cluster\_iff} & S5 semantics and finite support\\
-\term{OWL.Size.oracle} & Deletion, call count and query size\\
+\term{Presence.oracle} & Deletion, call count and query size\\
 \term{Demand.Terms.answer} & On-demand search and prefix pruning\\
 \term{Validation.check\_iff} & Checking the role conditions\\
 \term{OWL.Ask.reduction}, \term{OWL.reduce\_cost} & Simultaneous translation and cost\\
-\term{Results.capacity\_iff}, \term{Results.chainless\_iff} & Necessity and sufficiency in Proposition~\ref{prop:capacity}\\
+\term{Presence.capacity\_iff}, \term{Presence.chainless\_iff} & Capacity criterion, Proposition~\ref{prop:capacity}\\
 \term{Certificate.correct} & Bounded table in both directions\\
 \term{Verifier.upper}, \term{Regex.Emit.ordinary\_upper} & Ordinary nondeterministic upper bounds\\
 \term{Stack.reduces}, \term{Grid.reduction} & Machine and tiling lower bounds\\
 \term{Transducer.equivalent}, \term{Stack.within\_iff} & Machine characterizations\\
 \term{Stack.Binary.complete} & Reductions from arbitrary binary inputs\\
-\term{Results.objects}, \term{Results.chainless} & Object-only results in Table~\ref{tab:results}\\
-\term{Results.combined}, \term{Results.polynomial\_roles} & Results with the capacity hypothesis\\
-\term{Solver.dispatch\_correct} & Choice of direct or general procedure\\
-\term{Solver.verified\_objects}, \term{Solver.verified} & Checked queries and full classification\\
+\term{Presence.objects}, \term{Presence.chainless} & Object-only results in Table~\ref{tab:results}\\
+\term{Presence.combined}, \term{Presence.polynomial\_roles} & Results with the capacity hypothesis\\
+\term{Presence.dispatch} & Choice of direct or general procedure\\
+\term{Presence.verified\_objects}, \term{Presence.verified} & Checked queries and full classification\\
 \bottomrule
 \end{tabular}
 \end{center}
+
+The public semantics uses a local carrier equipped with a predicate
+selecting the objects present. A carrier has a coordinate for each
+rigid identity. The predicate can select an arbitrary nonempty subset
+at each world, subject to the point condition. The proofs in the
+\term{Presence} namespace check the two translations on binary input,
+including their action on queries and classification. The intermediate
+ordinary and modal algorithms use permanent identity slots.
 
 The two local search proofs first use a correct ordinary oracle.
 Lean then proves existence of a finite certificate search implementing
@@ -1531,6 +1658,13 @@ In Modal DL one can also ask for \term{necessary possible Child}
 at the named individual \term{p}. The assertion $\Child(p)$ and
 symmetry imply this membership even though $\Child(p)$ itself is
 contingent.
+
+In \term{examples/presence.omn} a station can exist without its lab.
+The class \term{WithoutLab} is disjoint from
+$\exists\Urole.\{\mathsf{lab}\}$. It cannot be inhabited at the point,
+but the asserted possibility requires an instance elsewhere. Thus
+the actual satisfiability test and the necessary inclusion into
+$\bot$ both return false.
 
 Example~\ref{ex:prune} is supplied in \term{examples/successors.omn}.
 At $a$ the expression \term{r min 2 (necessary possible E)} is entailed,

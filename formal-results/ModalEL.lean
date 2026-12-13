@@ -5,7 +5,7 @@ import ModalEL.LowerBound
 import ModalEL.Examples
 import ModalEL.PointedOWL
 import ModalEL.PointedExamples
-import ModalEL.PresenceProfile
+import ModalEL.PresenceHierarchy
 import ModalEL.PresenceExample
 
 /-! Section 4 of the accompanying paper. The public semantics is checked by
@@ -110,14 +110,8 @@ theorem varying_profile_ordinary (o : OWLSource v) (rigid : v.flexible = 0) (sco
   let src := Pointed.translate (Presence.compile o) scope
   have ok := SingleAlphabet.correct_on_queries src.compile d oracle correct
   obtain ⟨calls,size⟩ := resources src (oracle ∘ SingleAlphabet.exportQuery)
-  have h := Presence.compile_size o
-  have normal : normalizedBudget (Presence.compile o).nodes ≤ normalizedBudget (Presence.budget o.nodes) :=
-    Nat.add_le_add h (Nat.mul_le_mul (Nat.mul_le_mul h (Nat.mul_le_mul_left 2
-      (Nat.pow_le_pow_left (Nat.add_le_add_right h 1) _))) (by omega))
-  have len : (Presence.compile o).axioms.length ≤ (Presence.compile o).nodes := by
-    unfold OWLSource.nodes; omega
-  have bound : src.nodes ≤ normalizedBudget (Presence.budget o.nodes) + 8 * Presence.budget o.nodes + 12 :=
-    Nat.le_trans (Pointed.translation_bound (Presence.compile o) scope) (by omega)
+  have bound : src.nodes ≤ Presence.sourceBudget o.nodes := Presence.translation_bound o scope
+  unfold Presence.sourceBudget at bound
   obtain ⟨tests,facts⟩ := scale_mono bound
   refine ⟨(verification src d ok).trans (Presence.translation_correct o rigid scope d).symm,
     Nat.le_trans calls (Nat.mul_le_mul (Nat.pow_le_pow_left facts _) tests),?_⟩

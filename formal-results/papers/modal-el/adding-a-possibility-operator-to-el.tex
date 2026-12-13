@@ -31,7 +31,7 @@
 \maketitle
 
 \begin{abstract}
-We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. Class assertions and positive and negative property assertions hold at the evaluation world. Subclass axioms and keys hold throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. The reduction accommodates varying object domains, rigid names, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification takes polynomial time. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
+We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. Class assertions and positive and negative property assertions hold at the evaluation world. Subclass axioms and keys hold throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. Every name denotes an actual object, which may be absent elsewhere. The reduction accommodates rigid identity, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification takes polynomial time. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
 \end{abstract}
 
 \section{Introduction}
@@ -352,7 +352,17 @@ Let $\mathcal O$ be a finite OWL~2~EL axiom closure, with the additional product
 \]
 This production applies wherever a class expression is permitted, including in a class assertion, a property domain or range, and the class expression of a key. We retain the profile grammar and global restrictions and specify below how we apply the range condition on the last property of a chain \cite[\S2.2]{profiles}. Use OWL structural equivalence when checking that condition, extending it to $\Diamond C$ by comparing its operands. Axiom annotations and declarations keep their usual logical status. We use the standard OWL~2~EL datatypes and literal interpretations.
 
-At each world $w$, use the OWL~2 Direct Semantics \cite{direct} on a nonempty object domain $\Delta_w$. Classes, object properties and data properties can vary with $w$. Worlds share a data domain and datatype map. Individual names are rigid and total, so $a$ denotes one object $a^*$ in every $\Delta_w$, and $\{a\}^w=\{a^*\}$. Distinct names may denote the same object. The built-in universal object property $U$ denotes $\Delta_w^2$ at $w$. The modal clause is
+Fix an evaluation world $w$. Each world $u$ has a nonempty object domain $\Delta_u$. These domains may overlap arbitrarily. Each name $a$ in the finite signature of the closure and question, including declarations, has one fixed identity $a^*\in\Delta_w$. Distinct names may denote the same object. A name need not have a local occurrence at $u$. Use the OWL~2 Direct Semantics \cite{direct} on present objects, with
+\[
+ \{a\}^u=\{a^*\}\cap\Delta_u,\qquad
+ U^u=\Delta_u^2,\qquad
+ (\exists U.\{a\})^u=
+ \begin{cases}
+   \Delta_u & a^*\in\Delta_u,\\
+   \varnothing & a^*\notin\Delta_u .
+ \end{cases}
+\]
+Here $U$ is the universal object property. A has-value restriction uses the indicated singleton filler, possibly empty. Equality and inequality compare the fixed identities, so even at a world with two empty nominals their names can be distinct. Classes, object properties and data properties may vary by world. All worlds share a data domain and datatype map. The modal clause at any world $w$ is
 \[
  x\in(\Diamond C)^w\quad\Longleftrightarrow\quad
  x\in\Delta_w\ \text{and some }v\text{ with }w\preceq v
@@ -363,13 +373,13 @@ The relation $\preceq$ is reflexive and transitive. Split $\mathcal O$ into the 
  \mathbb M,w\models C(a)
    &\iff a^*\in C^w,\\
  \mathbb M,w\models \{a\}\sqsubseteq C
-   &\iff \forall u\ (w\preceq u\ \Rightarrow\ a^*\in C^u)
+   &\iff \forall u\ ((w\preceq u\ \land\ a^*\in\Delta_u)\ \Rightarrow\ a^*\in C^u)
 \end{align*}
-express different conditions. The second is a necessary instance assertion. Every necessary instance is actual by reflexivity. An actual instance is allowed to be necessary.
+express different conditions. The second is a necessary instance assertion. Every necessary instance is actual by reflexivity and the existence of the individual at the evaluation world. The law $\top\sqsubseteq\exists U.\{a\}$ requires $a$ to persist. Even the empty list of premises need not entail this law. Take two mutually accessible worlds with disjoint singleton domains, the first containing $a^*$. At the second world $a^*=a^*$ still holds, but $\exists U.\{a\}$ is empty.
 
-More generally, a law in $\mathcal N$ is true at $w$ just when its local OWL condition holds at every $u$ with $w\preceq u$. Thus $X\sqsubseteq Y$ requires $X^u\subseteq Y^u$ throughout this set, both as a premise and as a conclusion. This convention extends to equivalence, disjointness, keys, property schema axioms and individual equalities and inequalities.
+More generally, a law in $\mathcal N$ is true at $w$ just when its local OWL condition holds at every $u$ with $w\preceq u$. Thus $X\sqsubseteq Y$ requires $X^u\subseteq Y^u$ throughout this set, both as a premise and as a conclusion. This convention extends to equivalence, disjointness, keys, property schema axioms and individual equalities and inequalities. In a key the subjects and shared object values must be locally present and belong to the local $\mathsf{NAMED}$ set. This set includes all denotations present there.
 
-For an object property $r$, the assertion $r(a,b)$ requires $(a^*,b^*)\in r^w$ and its negative requires $(a^*,b^*)\notin r^w$. For a data property $d$ and literal $\ell$, use the pair $(a^*,\ell^*)$ and the relation $d^w$. Let $V$ denote the corresponding has-value restriction $\exists r.\{b\}$ or $\exists d.\{\ell\}$. The positive assertion is equivalent to $V(a)$. For a necessary requirement use $\{a\}\sqsubseteq V$ or, for a necessary prohibition, $\{a\}\sqcap V\sqsubseteq\bot$.
+For an object property $r$, the assertion $r(a,b)$ requires $(a^*,b^*)\in r^w$ and its negative requires $(a^*,b^*)\notin r^w$. For a data property $d$ and literal $\ell$, use the pair $(a^*,\ell^*)$ and the relation $d^w$. Let $V$ denote the corresponding has-value restriction $\exists r.\{b\}$ or $\exists d.\{\ell\}$. The positive assertion is equivalent to $V(a)$. A denial excludes only that edge. The existence of its individual arguments follows separately from the signature condition at $w$. To impose the corresponding condition wherever the subject exists, use $\{a\}\sqsubseteq V$ or, for a necessary prohibition, $\{a\}\sqcap V\sqsubseteq\bot$.
 
 As in Section~2, consistency requires one point satisfying every axiom, and entailment of $\phi$ requires $\phi$ at every point satisfying the axioms. Satisfiability of $C$ requires a satisfying point $(\mathbb M,w)$ with $C^w\ne\varnothing$. A subclass counterexample can instead be at any accessible world. In particular, transitivity gives
 \[
@@ -417,11 +427,44 @@ The expanded check detects the missing range on $r$. This is why the treatment o
 \end{proof}
 
 To see the obstruction to the earlier translation, consider the valid inclusion
-$\Diamond\{a\}\sqsubseteq\{a\}$. Its putative translation fails on the two-point preorder $u\preceq v$ with $a$ denoting $v$ and $u\ne v$. Conversely, putting one copy of $a$ in the disjoint union for each world destroys the singleton interpretation. We will instead build a tree of worlds in which a parent and child share the named objects and the object for which the child witnesses a possibility.
+$\Diamond\{a\}\sqsubseteq\{a\}$. Its putative translation fails on the two-point preorder $u\preceq v$ with $a$ denoting $v$ and $u\ne v$. Conversely, putting one copy of $a$ in the disjoint union for each world destroys the singleton interpretation. We first separate the identities from their local occurrences. The tree construction can then share identities even across an edge whose endpoints have disjoint public domains.
 
 \subsection{From point semantics to one all-worlds query}\label{sec:point}
 
-First express the actual premises as class assertions. Replace each positive property assertion by $V(a)$. For negative assertions use one fresh class $L$ shared by all of them. For each denial at $a$ add $L(a)$ to the actual facts and
+\paragraph{Separating identity and presence.}
+Use an auxiliary interpretation with a slot for each rigid identity at each world. Its domain $\widehat\Delta_u$ can still vary. A fresh class $E$ selects the public domain $\Delta_u$. Add the law and actual facts
+\[
+ \top\sqsubseteq\exists U.E,\qquad E(a)\quad\text{for every name }a .
+\]
+This makes every selected domain nonempty and gives every name a local occurrence at the point. The facts include names used only in a query or declaration. In the auxiliary language $\top$ and $U$ range over the full carrier and $\{a\}$ always denotes the slot.
+
+Translate each public class to a class contained in $E$. Use $g(\top)=E$, $g(\bot)=\bot$, and $g(D)=E\sqcap D$ for atomic classes, nominals, self and data restrictions. The remaining clauses are
+\[
+\begin{aligned}
+ g(C\sqcap D)&=g(C)\sqcap g(D),\\
+ g(\exists r.C)&=E\sqcap\exists r.g(C),\\
+ g(\Diamond C)&=E\sqcap\Diamond g(C).
+\end{aligned}
+\]
+In particular, the occurrence required by the operand of a diamond can be separated from the current one by worlds where the object is absent.
+
+Expand necessary class axioms into inclusions and use $g$ on both sides. Use $g$ also for key classes, asserted classes and queried terms. Keep actual property assertions, both positive and negative, and identity constraints on their original arguments. Preserve the role hierarchy. For each distinct object range expression $C$, choose a single fresh marker $M_C$. Replace a range $C$ on $r$ by
+\[
+ \mathsf{range}(r,M_C),\qquad E\sqcap M_C\sqsubseteq g(C).
+\]
+Using the same marker for every occurrence of the range preserves both inheritance checks. Merely assigning $g(C)$ as the range of a reflexive role would force every slot to be present.
+
+To recover a public model, restrict the relations at $u$ to the objects in $E^u$. Induction gives $g(C)^u=C^u$ for this restriction. Every remaining role path was an auxiliary path. An edge between present objects satisfies its required range by the marker inclusion. A key match on present named participants was also a match before restriction.
+
+Conversely add any missing slots to each $\Delta_u$. Choose a map $\pi_u:\widehat\Delta_u\to\Delta_u$ fixing the present objects. Send the other slots to a present named object if available, and otherwise to any element of $\Delta_u$. With $\pi=\pi_u$ pull back the relations by
+\[
+ r'(x,y)\iff r^u(\pi x,\pi y),\qquad
+ d'(x,z)\iff d^u(\pi x,z).
+\]
+This works also for $U$ and the empty role. Role paths project to role paths. Give present objects their old class memberships and put every missing slot in every range marker. On present objects interpret $M_C$ by $C^u$. A present endpoint of a pulled-back edge satisfies the original range, even when the source is a missing slot. For a key match, the guarded subjects are present and named. Thus a named default exists and a shared named target projects to a present named target. The original key yields the required equality. The point facts hold since all their arguments are fixed. Induction again proves the class equations. Hence the translation preserves all four questions.
+
+\paragraph{Encoding actual facts.}
+For the remainder of the reduction use the auxiliary carriers and translated input, writing $\Delta_u$ for the auxiliary domain. Bare names now denote permanent slots. The actual assertions include all $E(a)$. First express the actual premises as class assertions. Replace each positive property assertion by $V(a)$. For negative assertions use one fresh class $L$ shared by all of them. For each denial at $a$ add $L(a)$ to the actual facts and
 \[
                   \{a\}\sqcap L\sqcap V\sqsubseteq\bot
 \]
@@ -456,14 +499,14 @@ For the first three rows, restrict a pointed model to the worlds accessible from
 
 Suppose $\mathcal A\ne\varnothing$ and the necessary inclusion follows. In an all-worlds model of $\mathcal N$ take $x\in H^w\cap B_Z(X)^w$. Then $(\mathbb M,w)$ satisfies $\mathcal O$. The second conjunct gives an accessible $u$ where $x$ exists and some $z$ belongs to $Z^u\cap X^u$. Hence $z\in Y^u$, so the same witnesses give $x\in B_Z(Y)^w$.
 
-Conversely, suppose $(\mathbb M,w)$ satisfies $\mathcal O$ and $z\in X^u\setminus Y^u$ for some $w\preceq u$. Restrict to the worlds accessible from $w$ and interpret $Z$ at each retained $v$ by $\Delta_v\setminus Y^v$. Freshness preserves all input expressions. This choice in a countermodel uses no negation in the query language. Take any subject $a$ of an actual assertion. Its denotation belongs to both $\Delta_w$ and $\Delta_u$. At $u$ it is related by $U$ to $z$, so $a^*\in H^w\cap B_Z(X)^w$. But $Z^v\cap Y^v$ is empty at every retained $v$. Thus the all-worlds query fails.
+Conversely, suppose $(\mathbb M,w)$ satisfies $\mathcal O$ and $z\in X^u\setminus Y^u$ for some $w\preceq u$. Restrict to the worlds accessible from $w$ and interpret $Z$ at each retained $v$ by $\Delta_v\setminus Y^v$. Freshness preserves all input expressions. This choice in a countermodel uses no negation in the query language. Take any subject $a$ of an actual assertion. Its slot belongs to both $\Delta_w$ and $\Delta_u$, even if $a^*\notin E^u$. At $u$ it is related by $U$ to $z$, so $a^*\in H^w\cap B_Z(X)^w$. But $Z^v\cap Y^v$ is empty at every retained $v$. Thus the all-worlds query fails.
 \end{proof}
 
 Two features of the construction matter. First, $H\sqcap X\sqsubseteq Y$ alone would test the inclusion only where the actual facts hold. Even with no occurrence of $\Diamond$ in the input, $P(a)$ alone does not entail $\{a\}\sqsubseteq P$. Conversely, dropping the actual premise altogether could lose necessary consequences. Given $P\sqcap\Diamond Q\sqsubseteq\bot$, the fact $P(a)$ entails $\{a\}\sqcap Q\sqsubseteq\bot$, since any accessible $Q$-membership of $a$ would force $(\Diamond Q)(a)$ at the evaluation point. The law alone allows $Q(a)$.
 
 Second, $z$ may be absent from the evaluation world. For example, $P(a)$ together with $\exists U.(\{a\}\sqcap P)\sqsubseteq\{a\}$ forces the evaluation domain to be a singleton. A successor where $P$ is empty can have an extra object, refuting $\top\sqsubseteq\{a\}$. This is why $\exists U$ occurs inside the diamond. No additional named object is needed.
 
-After the initial encoding, the transformation leaves $\mathcal N$ unchanged. In total we use at most two fresh classes, $L$ and $Z$, and add two modal occurrences only for a necessary query with $\mathcal A\ne\varnothing$. The first two rows invert the final Boolean answer. No role axiom or self restriction is added.
+After the domain translation and the encoding of denials, the point reduction leaves $\mathcal N$ unchanged. In addition to $E$ and the range markers we use at most two fresh classes, $L$ and $Z$, and add two modal occurrences only for a necessary query with $\mathcal A\ne\varnothing$. The first two rows invert the final Boolean answer. No role axiom or self restriction is added.
 
 \subsection{Local consistency tests}
 
@@ -517,9 +560,9 @@ P_j(b) & G_{i,t}\sqsubseteq \exists U.(\{b\}\sqcap P_j) .
 \end{array}
 \]
 \end{enumerate}
-At a consistent fixed point report non-subsumption. The last row matters even when the point is distinct from $b$. For example, suppose $A\sqsubseteq\Diamond C$ and $C\sqsubseteq\exists r.(\{b\}\sqcap H)$. At a world containing an $A$, some accessible world has $H(b)$. Hence $b$ satisfies $\Diamond H$ at the original world. Adding $\exists U.(\{b\}\sqcap\Diamond H)\sqsubseteq B$ therefore entails $A\sqsubseteq B$. A procedure that returned facts only about the point would miss the inference about $b$.
+At a consistent fixed point report non-subsumption. The last row matters even when the point is distinct from $b$. For a public example, suppose $A\sqsubseteq\exists U.\{b\}$, $A\sqsubseteq\Diamond C$ and $C\sqsubseteq\exists r.(\{b\}\sqcap H)$. At a world containing an $A$, some accessible world has $H(b)$. Hence $b$ satisfies $\Diamond H$ at the original world. Adding $\exists U.(\{b\}\sqcap\Diamond H)\sqsubseteq B$ therefore entails $A\sqsubseteq B$. A procedure that returned facts only about the point would miss the inference about $b$.
 
-A key at a successor can force equality of rigid names. Suppose $D$ has a key consisting of the data property $d$ and the laws $\{a\}\sqsubseteq\exists d.\{7\}$ and $\{b\}\sqsubseteq\exists d.\{7\}$ guarantee the same value at every accessible world. Take one actual instance assertion and two laws,
+A key at a successor can force equality of rigid names. Suppose $D$ has a key consisting of the data property $d$ and the laws $\{a\}\sqsubseteq\exists d.\{7\}$ and $\{b\}\sqsubseteq\exists d.\{7\}$ guarantee the same value wherever both subjects occur. Take one actual instance assertion and two laws,
 \[
  (\Diamond C)(a),\qquad C\sqsubseteq D,\qquad C\sqsubseteq\exists r.(\{b\}\sqcap D).
 \]
@@ -576,7 +619,7 @@ For an explicit bound, start with an empty fact list and make root activation un
 
 Normalization is polynomial by the leaf bound and pairwise expansion above. Each query contains the flattened axioms, $m$ reflexivity inclusions, at most $F$ common facts and a constant number of marker axioms. Each filler is bounded by the normalized input size. The scans, lookup of equal fillers and construction of these queries all take polynomial time apart from the calls themselves.
 
-The generated inclusions use ordinary constructors and preserve all self-role restrictions. No role hierarchy changes. Ranges are translated by the same function wherever they occur. Thus any required match between a chain head and its last role remains a match, both before and after expanding property equivalences. Lemmas~\ref{lem:point}, \ref{lem:sound} and~\ref{lem:complete} prove the reduction. Lemma~\ref{lem:ordinary} below supplies the polynomial cost per call under the expanded check.
+The domain translation uses one additional class per distinct range, one presence predicate and one point fact per name. Each recursive clause uses each translated child once. The generated inclusions use ordinary constructors and preserve all self-role restrictions. No role hierarchy changes. Ranges are translated by the same function wherever they occur. Thus any required match between a chain head and its last role remains a match, both before and after expanding property equivalences. Lemmas~\ref{lem:point}, \ref{lem:sound} and~\ref{lem:complete} prove the reduction. Lemma~\ref{lem:ordinary} below supplies the polynomial cost per call under the expanded check.
 
 For hardness, reduce the monotone circuit value problem \cite{circuit}. Use a class per gate. Put a fresh start class $S$ below every true input, each input of an OR gate below its output, and the intersection of the two inputs of an AND gate below its output. With final gate $O$, $S\sqsubseteq O$ follows exactly for a true circuit. For a false circuit take one reflexive world with one object belonging to $S$ and exactly the true gate classes. These laws contain neither actual assertions nor role axioms.
 
@@ -591,17 +634,19 @@ The distinction between an actual instance and a necessary one also has a direct
 
 Flatten the necessary laws, the assertions and the query together. Put the flattened assertions $\{a\}\sqsubseteq C^\circ$ for $C(a)\in\mathcal A$ in the evaluation test alone. That test has an arbitrary point. Its consistency decides ontology consistency. Requiring $C^\circ$ on the point tests satisfiability of $C$ there. Testing membership of $a$ in $C^\circ$ in the evaluation test gives actual instance checking.
 
-For a counterexample to $X\sqsubseteq Y$, activate a second test with a point required to belong to $X^\circ$ and to omit $Y^\circ$. This test represents an accessible world. Maintain the same common laws, successor tests and transfers as before. There is one additional transfer. Whenever the second test entails $P_j(b)$ for a name $b$, add $P_j(b)$ to the evaluation test alone. The new edge imposes no identification of the two points. As before, equality of rigid names is common to all tests. With no actual assertions one can simply use the original root test.
+For a counterexample to $X\sqsubseteq Y$, activate a second test with a point required to belong to $X^\circ$ and to omit $Y^\circ$. This test represents an accessible world. Maintain the same common laws, successor tests and transfers as before. There is one additional transfer. Whenever the second test entails $P_j(b)$ for a name $b$, add $P_j(b)$ to the evaluation test alone. The new edge imposes no identification of the two points. As before, equality of rigid names is common to all tests. One can use the original root test alone if there are no actual assertions after the addition of the presence facts.
 
 For soundness, the two initial tests are realized by a satisfying point and a world witnessing failure. The extra transfer holds by transitivity and rigidity. For completeness, perform the construction of Lemma~\ref{lem:complete} starting with a copy of the evaluation test and attach a copy of the second test as an extra child. Identify just the rigid names across this edge and give all unnamed objects of the child fresh identities. The additional transfers give precisely the backward propagation needed on this edge. In particular, the child's point can be absent from its parent. The rest of the construction is unchanged. This variant adds at most one test and one transfer per proxy and rigid name, so its bounds are still polynomial.
+
+The implementation enforces nonemptiness by seeding each generated world with a present object. The initial tests and every guarded modal witness supply such an object. Incoming modal labels on a missing slot do not assert its presence. At output the reasoner restricts to the original classes.
 
 For a batch with the same $X$, one may omit the denial of $Y^\circ$ and read all entailed superclass labels on the second point after saturation. Indeed the product argument of Lemma~\ref{lem:product} also applies with the finitely many candidate superclass labels added to the observations. Any missing label then has a countermodel by the same tree construction. The same reasoning gives the actual types of all named individuals in one evaluation test.
 
 \begin{corollary}
-The reduction and the complexity bound under the expanded check also hold if a specified subset $R\subseteq N$ of individual names is rigid and the remaining names have a world-dependent denotation.
+The reduction and the complexity bound under the expanded check also hold if a specified subset $R\subseteq N$ of individual names is rigid as above and the remaining names have a world-dependent denotation present at every world.
 \end{corollary}
 \begin{proof}
-Use the direct construction of Section~\ref{sec:direct}, which also works when there is no rigid name to witness the outer diamond of Lemma~\ref{lem:point}. Keep every input name in each local OWL ontology, including in the evaluation of keys. Use only $R$ for indexing successor tests, transferring named observations and propagating equalities between worlds. In the tree construction fix the denotations of $R$ and carry the point on each ordinary possibility edge. On the extra edge to the subclass test identify only the denotations of $R$. Transport the denotation of every other name with its local model by the same object renaming used for that copy. Such a name may denote the point or a rigidly named object at that world. Every object shared across an edge is still the point or the denotation of a rigid name, which is exactly the condition used in the backward propagation proof. The one-world circuit countermodels work for every choice of $R$.
+For each world-dependent name $b$, add $\top\sqsubseteq\exists U.(E\sqcap\{b\})$ in the auxiliary language. These additional names are already present in the public models, so the same padding and restriction arguments apply. Use the direct construction of Section~\ref{sec:direct}, which also works when there is no rigid name to witness the outer diamond of Lemma~\ref{lem:point}. Keep every input name in each local OWL ontology, including in the evaluation of keys. Use only $R$ for indexing successor tests, transferring named observations and propagating equalities between worlds. In the tree construction fix the denotations of $R$ and carry the point on each ordinary possibility edge. On the extra edge to the subclass test identify only the denotations of $R$. Transport the denotation of every other name with its local model by the same object renaming used for that copy. Such a name may denote the point or a rigidly named object at that world. Every object shared across an edge is still the point or the denotation of a rigid name, which is exactly the condition used in the backward propagation proof. The one-world circuit countermodels work for every choice of $R$.
 \end{proof}
 
 \subsection{Simultaneous local observations}\label{sec:product}
@@ -687,13 +732,16 @@ There are linearly many initial node slots and polynomially many labels, edges, 
 
 The accompanying Lean development formalizes the point semantics of Section~\ref{sec:profile} for rigid individual names. The input is the finite, decoded OWL abstract syntax. Datatype compilation is checked separately by \texttt{range\_compile}. The theorem \texttt{Pointed.split\_correct} separates class and property assertions from the laws and checks the guarded encoding of denials. Theorem \texttt{Pointed.reduction} verifies the translation in Lemma~\ref{lem:point}, including the case of no rigid names and no actual assertions.
 
-The main theorem \texttt{pointed\_profile\_ordinary} assumes an ordinary procedure correct on the exported queries for every fact list of length at most $F$. Under this hypothesis it proves that the answer is true exactly when the corresponding inclusion test holds at all satisfying points, at the point itself for an actual test and throughout the accessible worlds for a necessary test. Theorems \texttt{instance\_test} and \texttt{subclass\_test} identify the two readings with the corresponding OWL consequences. Consistency and satisfiability invert the respective answers for target $\bot$. Neither the correctness equivalence nor the bounds on calls require a range check. The separate preservation results show how each range condition carries over to the local tests.
+Theorems \texttt{Presence.compile\_correct} and \texttt{Presence.profile} prove the two directions of the domain translation and preservation of the range and self checks. The disjoint-domain example is checked in \texttt{Presence.Example}. The main theorem \texttt{varying\_profile\_ordinary} assumes an ordinary procedure correct on the exported queries for every fact list of length at most $F$. Under this hypothesis it proves that the answer is true exactly when the corresponding inclusion test holds at all satisfying points, at the point itself for an actual test and throughout the accessible worlds for a necessary test. The theorems \texttt{instance\_test} and \texttt{necessary\_instance} in the \texttt{Presence} namespace distinguish actual membership from membership at every occurrence. The hierarchy theorem checks the necessary inclusions between the requested source classes. Consistency and satisfiability invert the respective answers for target $\bot$. Neither the correctness equivalence nor the bounds on calls require a range check. The separate preservation results show how each range condition carries over to the local tests.
 
-Let $s$ be the structural input size measured by \texttt{OWLSource.nodes} after datatype compilation and let $q$ be the number of input axioms. Put
+Let $s$ be the structural input size measured by \texttt{OWLSource.nodes} after datatype compilation. Put
 \[
- b=s+2s(s+1)^2(2s+13)+8q+12 .
+\begin{aligned}
+ P(t)&=t+2t(t+1)^2(2t+13),\\
+ n'&=8P(s)+8s+8,\qquad b=P(n')+8n'+12 .
+\end{aligned}
 \]
-The last two terms bound the extra cost of encoding denials, moving the actual assertions into the query and inserting the two modal tests. Let $F_b,T_b$ be $F,T$ with both $m,n$ replaced by $b$. Lean bounds the number of calls by $F_b^2T_b$ and the structural size of each exported query by
+The polynomial $P$ bounds normalization, $n'$ bounds the domain translation, and $b$ includes the additional cost of encoding denials, moving the actual assertions into the query and inserting the two modal tests. Let $F_b,T_b$ be $F,T$ with both $m,n$ replaced by $b$. Lean bounds the number of calls by $F_b^2T_b$ and the structural size of each exported query by
 \[
                     (2b+F_b+4)(b+14).
 \]

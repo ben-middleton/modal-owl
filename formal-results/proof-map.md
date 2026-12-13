@@ -2,31 +2,48 @@
 
 [Paper](papers/modal-dl/modal-dl-s5.pdf) · [LaTeX](papers/modal-dl/modal-dl-s5.tex) · [Overview of S5 reasoning](s5-dl.md) · [All imports](ModalDL.lean)
 
-The main statements are in [Results.lean](ModalDL/Results.lean). They use the finite-stack machine definitions in [Transducer/Classes.lean](ModalDL/Transducer/Classes.lean). All declaration names on this page omit the leading `ModalDL.`.
+The main statements are in [Presence/Results.lean](ModalDL/Presence/Results.lean). They use the finite-stack machine definitions in [Transducer/Classes.lean](ModalDL/Transducer/Classes.lean). All declaration names on this page omit the leading `ModalDL.`.
 
 ## Table 1 and the decision procedure
 
 | Scope | Main theorem | What must be supplied |
 | --- | --- | --- |
-| Object language, either level | `Results.objects` | No hypothesis on datatypes or ordinary reasoning |
-| Object language without proper chains | `Results.chainless` | No automata input |
-| Object language with a polynomial role-automaton construction | `Results.polynomial_objects` | A [presentation](ModalDL/Short/Presentation.lean) including the hard fragment |
-| Unary data, either level | `Results.combined` | A single-exponential capacity test |
-| Unary data with polynomial role automata | `Results.polynomial_roles` | A presentation and the capacity test |
-| Natural numbers with initial-segment ranges and singleton literals | `Results.numeric` | The [capacity proof](ModalDL/Data/Capacity.lean) is included |
+| Object language, either level | `Presence.objects` | No hypothesis on datatypes or ordinary reasoning |
+| Object language without proper chains | `Presence.chainless` | No automata input |
+| Object language with a polynomial role-automaton construction | `Presence.polynomial_objects` | A [presentation](ModalDL/Short/Presentation.lean) including the hard fragment |
+| Unary data, either level | `Presence.combined` | A single-exponential capacity test |
+| Unary data with polynomial role automata | `Presence.polynomial_roles` | A presentation and the capacity test |
+| Natural numbers with initial-segment ranges and singleton literals | `Presence.numeric` | The [capacity proof](ModalDL/Data/Capacity.lean) is included |
 
-The [capacity criterion](ModalDL/Data/Criterion.lean) is an equivalence. `Results.capacity_iff` and `Results.chainless_iff` characterize membership of consistency in NExpTime for explicit automata and for inputs without proper chains. `Results.both_levels_iff` characterizes the full pair of tables. [`DataTest.reduction`](ModalDL/Data/Request.lean) proves the converse with a single name, one data property and no role laws.
+The [capacity criterion](ModalDL/Presence/Results.lean) is an equivalence. `Presence.capacity_iff` and `Presence.chainless_iff` characterize membership of consistency in NExpTime for explicit automata and for inputs without proper chains. `Presence.both_levels_iff` characterizes the full pair of tables. [`DataTest.reduction`](ModalDL/Data/Request.lean) proves the converse with a single name, one data property and no role laws.
 
 [`Results.Table`](ModalDL/Results.lean) groups five completeness results. The positive decision problems are consistency and actual satisfiability. For instance and subclass entailment, the statement uses the **complement**, existence of a countermodel. Classification returns the full ordered Boolean matrix of named subsumptions. Its complexity is completeness for polynomial time with nonadaptive queries to the corresponding nondeterministic class, under polynomial-time metric reductions. `Results.Promised` gives the results on consistent premises, where the consistency question is trivial.
 
 - `.single` means NExpTime. The basic representation includes correct explicit automata and counts their length. The [short-hierarchy results](ModalDL/Short/Bounds.lean) construct them from the input in polynomial time. The family condition includes the object documents whose normalized role-law list is empty.
 - `.double` means N2ExpTime. The input contains the regular role hierarchy alone. The proof accounts for the exponential cost of constructing the automata.
 
-[`Solver.verified_objects` and `Solver.verified`](ModalDL/Validation/Classification.lean) give one finite search for **all five tasks**. On a typed input the [validator](ModalDL/Validation/Profile.lean) decides exactly the regularity and simplicity conditions of §5. [`Solver.solve`](ModalDL/Validation/Decision.lean) returns `none` on a profile violation and `some false` or `some true` for an answer. `Solver.classify` checks the document once, collects the names and returns their matrix. Even an empty vocabulary produces a distinct result from rejection. The [role examples](ModalDL/Examples/Roles.lean) include an alternating cycle, permitted recursion at both ends of a rule, and counts under both modalities.
+[`Presence.verified_objects` and `Presence.verified`](ModalDL/Presence/Solver.lean) give one finite search for **all five tasks**. On a typed input the [validator](ModalDL/Validation/Profile.lean) decides exactly the regularity and simplicity conditions of §5. [`Presence.solve`](ModalDL/Presence/Solver.lean) returns `none` on a profile violation and `some false` or `some true` for an answer. `Presence.classify` checks the document once, collects the names and returns their matrix. Even an empty vocabulary produces a distinct result from rejection. The [role examples](ModalDL/Examples/Roles.lean) include an alternating cycle, permitted recursion at both ends of a rule, and counts under both modalities.
 
 [`Solver.dispatch_correct`, `dispatch_decides` and `dispatch_objects`](ModalDL/Dispatch.lean) combine a [decidable fragment test](ModalDL/Direct/Decision.lean) with the direct translation and a general fallback. [`Solver.decide` and `Solver.objects`](ModalDL/Solver.lean) give a single ordinary search that works for all four decisions by each of the three strategies. [`Time.enumerated` and `Time.Decision.Member.search`](ModalDL/Time/Search.lean) prove that bounded deterministic certificate enumeration suffices. [`OWL.Algorithm`](ModalDL/OWL/Algorithm.lean) also handles classification over a supplied list of class names. [`OWL.AllClasses.full`](ModalDL/OWL/FullHierarchy.lean) computes the full hierarchy on a document alone. These are existence and correctness results for finite programs. Exhaustive enumeration would be expensive in practice.
 
 ## From semantics to ordinary reasoning
+
+The [public semantics](ModalDL/Presence/Semantics.lean) uses nonempty local domains. Each name has a fixed identity and must exist at the evaluation world. The [translation](local-domains.md) separates an identity slot from membership in the domain. The remaining proof stages work on the auxiliary interpretations where the slots are always available.
+
+| Step for the public semantics | Lean entry points |
+| --- | --- |
+| S5 duality, collapse, rigid nominals and the disjoint-domain example | [`Presence.modal_nominal`](ModalDL/Presence/Semantics.lean) · [`dual`, `collapse`, `necessary_instance`, `nominal_inclusion` and `Example.actual_only`](ModalDL/Presence/Laws.lean) |
+| Guarding each object position and restricting an auxiliary model | [`guard_truth` and `restrict_model`](ModalDL/Presence/Compile.lean) |
+| Extending a model, including role paths, counts and shared key targets | [`pad_model` and `compile_correct`](ModalDL/Presence/Padding.lean) · [`profile`](ModalDL/Presence/Profile.lean) |
+| Direct translation with the private nonemptiness condition | [`Shortcut.direct`](ModalDL/Presence/Direct.lean) · [`Presence.dispatch`](ModalDL/Presence/Solver.lean) |
+| Recovering the auxiliary semantics by requiring all names to persist | [`view_models` and `full_models`](ModalDL/Presence/Restriction.lean) · [`persist_correct`](ModalDL/Presence/Persistence.lean) |
+| Polynomial translations on decoded binary input, with the same role automata | [`Program.document_eval` and `persistent_eval`](ModalDL/Presence/Encoding.lean) · [`Reduction.general` and `recover`](ModalDL/Presence/Reductions.lean) |
+| Modal labels, deletion calls and query lengths measured before adding guards | [`Labels.unchanged` and `Presence.oracle`](ModalDL/Presence/Oracle.lean) |
+| All ordered pairs of the original class names | [`Reduction.parallel` and `hierarchy_lower`](ModalDL/Presence/Hierarchy.lean) |
+
+The two level parameters of `Presence.Bounds` describe the input and the time bound respectively. When supplied automata are unnecessary because they can be built in polynomial time, the input has the `.double` format and the time bound is `.single`.
+
+### Auxiliary reductions
 
 | Paper | Lean entry points |
 | --- | --- |
@@ -49,7 +66,7 @@ The direct translation is proved for [decoded eligible inputs](ModalDL/Direct/Su
 
 | Paper | Lean entry points |
 | --- | --- |
-| Proposition 8. Capacity and rows of data values | [Criterion](ModalDL/Data/Criterion.lean) · [`DataTest.correct`](ModalDL/Data/Test.lean) · [`Certificate.Values.correct`](ModalDL/Certificate/Abridge.lean) · [Capacity certificates](ModalDL/Verifier/DataProof.lean) · [Directory independence for the object fragment](ModalDL/Data/Change.lean) |
+| Proposition 8. Capacity and rows of data values | [Criterion](ModalDL/Presence/Results.lean) · [`DataTest.correct`](ModalDL/Data/Test.lean) · [`Certificate.Values.correct`](ModalDL/Certificate/Abridge.lean) · [Capacity certificates](ModalDL/Verifier/DataProof.lean) · [Directory independence for the object fragment](ModalDL/Data/Change.lean) |
 | Lemma 9. Local structure | [Role closure](ModalDL/Certificate/Closure.lean) · [Paths](ModalDL/Certificate/Trace.lean) · [Selecting edges](ModalDL/Certificate/Select.lean) · [`Certificate.extract`](ModalDL/Certificate/SoundSelection.lean) · [`Certificate.Scene.truth`](ModalDL/Certificate/Interpret.lean) |
 | Lemma 10. Connecting requests | [Local checks](ModalDL/Graph/Check.lean) · [Construction](ModalDL/Graph/Realize.lean) · [`Graph.System.Model.certificate` and `Accept.model`](ModalDL/Graph/System.lean) |
 | Lemma 11. Sparse bounded tables | [`Graph.Conditions.compress`](ModalDL/Graph/Bound.lean) · [Support](ModalDL/Balance/Sparse.lean) · [Finite multiplicities](ModalDL/Balance/Small.lean) · [Infinite multiplicities](ModalDL/Balance/Ledger.lean) · [`Certificate.correct`](ModalDL/Certificate/Correct.lean) |
@@ -62,7 +79,7 @@ The direct translation is proved for [decoded eligible inputs](ModalDL/Direct/Su
 
 Both bounds use legal decoded encodings and count binary numerals. The lower bounds quantify over machine languages and include the machine-to-grid reduction. The upper bounds prove soundness for arbitrary guesses and completeness with bounded guesses. A bounded certificate may describe an infinite model.
 
-The worked examples have separate proofs for [the S4/S5 distinction](ModalDL/Examples/Return.lean), [the failure of the direct translation on rigid nominals](ModalDL/Examples/Nominal.lean) and [two distinct successors with mutually supported possibilities](ModalDL/Examples/Successors.lean). [Branch selection and Boolean results](ModalDL/Examples/Decisions.lean) check the answers by applying the proved correct search specification.
+The examples using permanent identity slots have separate proofs for [the S4/S5 distinction](ModalDL/Examples/Return.lean), [the failure of the direct translation on rigid nominals](ModalDL/Examples/Nominal.lean) and [two distinct successors with mutually supported possibilities](ModalDL/Examples/Successors.lean). [Branch selection and Boolean results](ModalDL/Examples/Decisions.lean) check the answers by applying the proved correct search specification.
 
 ## Reproduce and inspect
 
@@ -80,13 +97,14 @@ lake env lean --run Replay.lean
 import ModalDL
 
 #print ModalDL.Results.Table
-#check ModalDL.Results.objects
-#check ModalDL.Results.combined
-#check ModalDL.Results.capacity_iff
+#check ModalDL.Presence.objects
+#check ModalDL.Presence.combined
+#check ModalDL.Presence.capacity_iff
 #check ModalDL.Validation.check_iff
-#check ModalDL.Solver.verified_objects
+#check ModalDL.Presence.verified_objects
+#check ModalDL.Presence.oracle
 #check ModalDL.Stack.Binary.complete
-#print axioms ModalDL.Results.objects
+#print axioms ModalDL.Presence.objects
 ```
 
 The input is a typed imports closure with decoded literal and range denotations. Parsing, import resolution, conformance of an external validator to OWL, the external undecidability result for a wider role condition, and the Java, Rust and HermiT implementations are outside these theorems. The capacity hypothesis for arbitrary unary data is explicit. The natural-number example does not establish it for every W3C datatype.

@@ -98,11 +98,28 @@ In [RDF](https://www.w3.org/TR/owl2-mapping-to-rdf/), each modal expression is a
 :sky a [ a owl:Class ; owl:possibilityOf :Pilot ] .
 ```
 
-### Modal DL and varying domains
+### Individual names and varying domains
 
-Accessibility is reflexive, symmetric and transitive. Every world reachable from the actual world sees that same collection of worlds. Each world has a nonempty object domain. Classes, ordinary properties and object domains may vary. Data values and the datatype map are shared. Individual names are rigid and present everywhere. Two different names may denote the same object.
+Both reasoners give every world a nonempty object domain. Classes, properties and object domains can vary. Data values and the datatype map are shared. **Every individual name denotes an object at the actual world.** This includes names in imports, declarations, laws and the current query. The same object can be absent at other worlds.
 
-For an object `x` in the current world, `possible C` holds when `x` belongs to `C` in some accessible world. `necessary C` holds when `x` belongs to `C` at **every accessible world where it exists**. This preserves the project's varying-domain semantics and makes necessity the dual of possibility.
+Names are rigid. Two names can denote the same object, and then they always agree about where it exists. Equality compares identities, so `a = a` holds even at a world where `{a}` is empty. The nominal `{a}` contains just that object wherever it exists. The class `owl:topObjectProperty some {a}` contains the entire local domain when `a` is present and is empty otherwise.
+
+Use `owl:sameAs` in RDF to assert that two names have the same identity. Both reasoners reject `owl:sameAs` as the property in a class restriction. To select the object named `a` use `{a}`. Because both names must exist at the actual world, even the one-way inclusion `{a} SubClassOf {b}` forces their identities to coincide.
+
+In the [station example](examples/presence.omn) ([Turtle](examples/presence.ttl)), the station can exist without the lab. The lab must exist at the actual world. The class `WithoutLab` can therefore have an instance elsewhere even though it is unsatisfiable here. Both reasoners distinguish these cases. The last query also uses Modal DL's `necessary` operator.
+
+```sh
+./modalowl --el instance examples/presence.omn station 'owl:topObjectProperty some {lab}'  # true
+./modalowl --dl satisfiable examples/presence.ttl WithoutLab                             # false
+./modalowl --el subclass examples/presence.omn WithoutLab owl:Nothing                    # false
+./modalowl --dl instance examples/presence.omn station 'necessary (owl:topObjectProperty some {lab})'  # false
+```
+
+To require `lab` to exist at every accessible world, add `owl:Thing SubClassOf owl:topObjectProperty some {lab}`. This would make the station example inconsistent. Adding this law for each name recovers the earlier convention that all names persist. Unnamed objects can still come and go.
+
+### Modal operators
+
+For an object `x` in the current world, `possible C` holds when `x` belongs to `C` in some accessible world. Both reasoners use reflexive and transitive accessibility. Modal DL also requires symmetry, so every world reachable from the actual world sees the same collection of worlds. Its `necessary C` holds when `x` belongs to `C` at **every accessible world where it exists**. The following laws hold in Modal DL.
 
 | Law | Entailment or equivalence |
 | --- | --- |
@@ -112,7 +129,7 @@ For an object `x` in the current world, `possible C` holds when `x` belongs to `
 | S5 | `necessary possible C ≡ possible C` and `possible necessary C ≡ necessary C` |
 | Rigidity | `possible {a} ≡ {a} ≡ necessary {a}` |
 
-Class inclusions, equivalences, disjointness, property laws, keys and datatype definitions hold in every accessible world. The [OWL 2 DL global restrictions](https://www.w3.org/TR/owl2-syntax/#Global_Restrictions_on_Axioms_in_OWL_2_DL) still apply. For example, a symmetric role can occur in a qualified count if simple, while a transitive role cannot. The reasoner checks the imports closure and query expressions and reports profile violations. SWRL rules are outside the profile. The [DL paper, §5](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=7) specifies the regularity condition on role chains used for the complexity bounds.
+Class inclusions, equivalences, disjointness, property laws, keys and datatype definitions hold in every accessible world. The [OWL 2 DL global restrictions](https://www.w3.org/TR/owl2-syntax/#Global_Restrictions_on_Axioms_in_OWL_2_DL) still apply. For example, a symmetric role can occur in a qualified count if simple, while a transitive role cannot. The reasoner checks the imports closure and query expressions and reports profile violations. SWRL rules are outside the profile. The [DL paper, §5](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=9) specifies the regularity condition on role chains used for the complexity bounds.
 
 ## ABox semantics
 
@@ -130,7 +147,7 @@ In the [Child and Adult example](examples/actual.ttl) ([Manchester syntax](examp
 ./modalowl subclass examples/actual.omn '{p}' Child          # false
 ```
 
-The last query asks whether `p` must be a child in **every accessible world**. Adding `{p} SubClassOf Child` to the example would make it inconsistent because the law would also apply in the world where `p` is an adult.
+The last query asks whether `p` must be a child in every accessible world **where `p` exists**. Adding `{p} SubClassOf Child` to the example would make it inconsistent because the law would also apply in the world where `p` is an adult.
 
 ### Object and data property assertions
 
@@ -139,11 +156,11 @@ The [train example](examples/properties.omn) uses all four kinds of property ass
 | Assertion | Manchester fact | Meaning at the actual world |
 | --- | --- | --- |
 | Positive object property | `:at :north` | The train is at North. |
-| Negative object property | `not :at :south` | The train is absent from South. |
+| Negative object property | `not :at :south` | There is no `at` edge from the train to South. |
 | Positive data property | `:platform 1` | The train has platform number 1. |
 | Negative data property | `not :platform 2` | The train cannot have platform number 2 here. |
 
-The train also has type `possible (AtSouth and (platform value 2))`. Both conditions must hold together in some accessible world. The negative facts exclude each condition at the actual world.
+The train also has type `possible (AtSouth and (platform value 2))`. Both conditions must hold together in some accessible world. Each negative fact rules out only the specified edge at the actual world. The separate rule for names ensures the endpoints of an object property assertion exist there.
 
 ```sh
 ./modalowl consistent examples/properties.omn                                      # true
@@ -157,11 +174,13 @@ Under the open-world assumption, a missing fact can be unknown. To check a posit
 
 ### Necessary facts and keys
 
-An assertion of `necessary C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires the train to be at North in every accessible world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
+An assertion of `necessary C` about a named individual `a` has the same force as `{a} SubClassOf C`. For example, `{train} SubClassOf at value north` requires a North edge wherever the train exists. This also requires North to exist at each such world. The axiom `{train} and (platform value 2) SubClassOf owl:Nothing` forbids platform 2 throughout those worlds. Both requirements include the actual world by reflexivity.
 
-**Keys remain necessary.** A key compares values within each accessible world. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
+**Keys remain necessary.** A key compares present named subjects within each accessible world. A shared object value must also be present and named there. If two names satisfy a key's conditions in any one world, they denote the same object everywhere because names are rigid. Values asserted at the actual world need not be present together in another world. Individual equalities and inequalities also hold throughout the accessible worlds.
 
 ## How reasoning works
+
+Both engines [represent local domains](formal-results/local-domains.md) with a private class. It records which objects exist at a world. The engines keep this information separate from rigid identity and omit private symbols from the class hierarchy.
 
 ### Modal EL
 
@@ -175,9 +194,9 @@ The [compiler](protege/src/main/java/org/modalowl/Compiler.java) translates moda
 
 When the laws and query permit it, a fresh reflexive, symmetric, transitive counterpart property implements `possible` with `some` and `necessary` with `only`. The property never enters a count or a self restriction. This is sufficient for many ontologies, including the weather example.
 
-Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possible {a}`. The general procedure shares the equality of names and the truth of modal subexpressions across worlds. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
+Rigid nominals, keys and the universal role need extra care. A single counterpart edge to `a` could incorrectly put a distinct object in `possible {a}`. The general procedure shares the equality of names across worlds and the truth of modal subexpressions across occurrences of each object. It checks witnesses for names and for each required pattern of modal truth values on unnamed objects. The space of these choices is finite. The search can be expensive, particularly with many names and independent modal expressions. It has no fixed world limit.
 
-The [two-successor example](examples/successors.omn) from the [Modal DL paper, Example 4](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=6) requires two distinct successors in `A`. They can share the same possibilities without counting as one object.
+The [two-successor example](examples/successors.omn) from the [Modal DL paper, Example 4](formal-results/papers/modal-dl/modal-dl-s5.pdf#page=8) requires two distinct successors in `A`. They can share the same possibilities without counting as one object.
 
 ```sh
 ./modalowl --dl consistent examples/successors.omn                                 # true
@@ -193,7 +212,7 @@ The [two-successor example](examples/successors.omn) from the [Modal DL paper, E
 | Regular SROIQ | N2ExpTime-complete | co-N2ExpTime-complete |
 | Polynomial-time constructible role automata, including the chain-free case | NExpTime-complete | co-NExpTime-complete |
 
-[Lean verifies the upper and lower bounds](formal-results/proof-map.md) for the object language, including the cost of computing the full named hierarchy. The results extend to unary datatypes under the capacity hypothesis in §7.1. Section 5 explains why [the wording of the OWL 2 ordering rule matters](https://arxiv.org/abs/2612.07506). The proofs start from a typed, decoded ontology with the stated regularity conditions. They cover the [role checks](formal-results/ModalDL/Validation/Profile.lean), [modal algorithms](formal-results/s5-dl.md) and a [single finite search for all five tasks](formal-results/ModalDL/Validation/Classification.lean). The Java implementation, document parsers and HermiT remain outside the proof.
+[Lean verifies the upper and lower bounds](formal-results/proof-map.md) for the object language, including the cost of computing the full named hierarchy. The results extend to unary datatypes under the capacity hypothesis in §7.1. Section 5 explains why [the wording of the OWL 2 ordering rule matters](https://arxiv.org/abs/2612.07506). The proofs start from a typed, decoded ontology with the stated regularity conditions. They cover the [role checks](formal-results/ModalDL/Validation/Profile.lean), [modal algorithms](formal-results/s5-dl.md) and a [single finite search for all five tasks](formal-results/ModalDL/Presence/Solver.lean). The Java implementation, document parsers and HermiT remain outside the proof.
 
 ## OWLAPI integration
 
@@ -226,7 +245,7 @@ python3 protege/build.py --test
 python3 protege/build.py --test-ui  # requires a graphical session
 ```
 
-The [tests](protege/src/test/java/org/modalowl) check S5 laws, countermodels, qualified counts, rigid names, keys, datatypes, anonymous assertions, imports, edits, malformed input and round trips in all three formats. An [independent evaluator](protege/src/test/java/org/modalowl/ExhaustiveS5Test.java) enumerates all 15 nonempty sets of valuations of two Boolean observations. It checks 352 reasoner answers, including a two-person model in which each person's second observation records the first observation of their partner.
+The [tests](protege/src/test/java/org/modalowl) check S5 laws, countermodels, qualified counts, rigid names, keys, datatypes, anonymous assertions, imports, edits, malformed input and round trips in all three formats. An [independent evaluator](protege/src/test/java/org/modalowl/ExhaustiveS5Test.java) enumerates all 15 nonempty sets of valuations of two Boolean observations. It checks 352 answers in the original fixtures and another 96 across all four possible clusters with two distinct named objects, no other objects and varying domains. For EL, [a separate evaluator](tests/presence.rs) compares consistency, satisfiability, instance and subclass answers across 64 combinations of laws, allowing aliases and disjoint domains.
 
 The [EL tests](protege/src/test/java/org/modalowl/ElTest.java) distinguish S4 from S5 on the same input, check range inheritance and exercise edits outside the EL profile. The bundle tests discover both factories in Protégé's Felix framework, switch between them and classify with each one. The graphical test uses the standard axiom editors. See [formal verification](formal-results/README.md) for the Lean build, axiom audit and kernel replay.
 

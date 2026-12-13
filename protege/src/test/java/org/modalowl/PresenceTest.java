@@ -48,6 +48,36 @@ final class PresenceTest {
         }
 
         OWLOntologyManager m = manager();
+        OWLOntology source = m.loadOntologyFromOntologyDocument(new File("examples/presence.omn"));
+        OWLOntology root = m.createOntology();
+        m.applyChange(new AddImport(root,df.getOWLImportsDeclaration(source.getOntologyID().getOntologyIRI().get())));
+        OWLReasoner buffered = factory.createReasoner(root);
+        try {
+            require(buffered.isConsistent() && buffered.getInstances(top,false).containsEntity(backup),
+                "an imported declaration contributes an actual name");
+            m.addAxiom(source,persistence);
+            require(buffered.isConsistent(),"imported persistence law is buffered");
+            buffered.flush();
+            require(!buffered.isConsistent(),"imported persistence law takes effect on flush");
+            m.removeAxiom(source,persistence);
+            buffered.flush();
+            require(buffered.isConsistent(),"removing the imported law restores the witness");
+        } finally { buffered.dispose(); }
+
+        // A one-way inclusion forces identity at the point. The reverse
+        // inclusion then holds in every world, including in the hierarchy.
+        OWLClass x = cls("LabClass"), y = cls("StationClass");
+        OWLOntology names = m.createOntology(Set.of(df.getOWLEquivalentClassesAxiom(x,one),
+            df.getOWLEquivalentClassesAxiom(y,df.getOWLObjectOneOf(station)),
+            df.getOWLSubClassOfAxiom(x,y)));
+        OWLReasoner aliases = factory.createReasoner(names);
+        try {
+            require(aliases.isConsistent() && aliases.getSameIndividuals(lab).contains(station),
+                "implicit actual presence forces equality without explicit facts");
+            require(aliases.getEquivalentClasses(y).contains(x) && !aliases.isEntailed(persistence),
+                "the hierarchy shares equality but allows both names to be absent");
+        } finally { aliases.dispose(); }
+
         OWLOntology o = m.createOntology();
         OWLReasoner r = factory.createNonBufferingReasoner(o);
         try {
@@ -97,6 +127,11 @@ final class PresenceTest {
             require(r.isEntailed(df.getOWLDifferentIndividualsAxiom(a,b))
                 && !r.isEntailed(df.getOWLClassAssertionAxiom(necessary(here(a)),b)),
                 "a can be absent where b exists, so the names must differ");
+            OWLAxiom disjoint = df.getOWLDisjointClassesAxiom(one,necessary(one));
+            m.addAxiom(o,disjoint);
+            require(!r.isConsistent(),"disjointness survives simplification of the two operands to one");
+            m.removeAxiom(o,disjoint);
+            require(r.isConsistent(),"removing the clash restores consistency");
             m.addAxiom(o,df.getOWLSameIndividualAxiom(a,b));
             require(!r.isConsistent(),"global equality forces co-presence");
         } finally { r.dispose(); }
