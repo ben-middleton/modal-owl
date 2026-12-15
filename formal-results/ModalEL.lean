@@ -7,8 +7,12 @@ import ModalEL.PointedOWL
 import ModalEL.PointedExamples
 import ModalEL.PresenceHierarchy
 import ModalEL.PresenceExample
+import ModalEL.ConstantHardness
 
-/-! Section 4 of the accompanying paper. The public semantics is checked by
+/-! Section 4 and Appendix A of the accompanying paper.
+`ConstantDomain.np_hard` proves the two constant-domain lower bounds
+from arbitrary nondeterministic polynomial-time computations.
+The public varying-domain semantics is checked by
 `varying_profile_ordinary` below. The pointed and all-worlds procedures
 work on auxiliary interpretations with permanent identity slots. The reduction bounds ordinary query
 counts and sizes on decoded OWL abstract syntax after datatype compilation.

@@ -626,7 +626,7 @@ For hardness, reduce the monotone circuit value problem \cite{circuit}. Use a cl
 For actual instance checking, add $S(a)$ and ask for $O(a)$. For necessary instance checking, add $\{a\}\sqsubseteq S$ and ask for $\{a\}\sqsubseteq O$. The same one-object countermodel works for both. Alternatively add $O\sqsubseteq\bot$. Then $S$ is satisfiable at the point exactly for a false circuit, as is the ontology with $S(a)$ added. These are logspace reductions, and $\mathsf P$ is closed under complement. For arbitrary class expressions, fresh classes $X,Y$ and the laws $X\sqsubseteq A$, $B\sqsubseteq Y$ reduce $A\sqsubseteq B$ to $X\sqsubseteq Y$. A countermodel extends by interpreting $X$ as $A$ and $Y$ as $B$ at each world, and any counterexample to $X\sqsubseteq Y$ is one to $A\sqsubseteq B$.
 \end{proof}
 
-The varying-domain convention affects entailment even with a single rigid name. For example, let $\{a\}\sqsubseteq\Diamond K$ and $\exists U.(\{a\}\sqcap K)\sqsubseteq\{a\}$. A world where $a$ realizes $K$ has domain $\{a^*\}$. With constant object domains these axioms entail $\top\sqsubseteq\{a\}$. Under the semantics of Theorem~\ref{thm:profile} the root can contain an additional object. Give the root a singleton successor where $a$ alone realizes $K$ and take the reflexive closure of this two-world chain. The inclusion therefore separates the two domain conventions. A related nominal hardness result for standpoint $\mathcal{EL}$ uses a global standpoint and box axioms enforcing rigidity of concept names \cite[\S4.3]{standpoint}. Our operator expresses existential reachability and our atomic classes may vary freely.
+The varying-domain convention affects entailment even with a single rigid name. For example, let $\{a\}\sqsubseteq\Diamond K$ and $\exists U.(\{a\}\sqcap K)\sqsubseteq\{a\}$. A world where $a$ realizes $K$ has domain $\{a^*\}$. With constant object domains these axioms entail $\top\sqsubseteq\{a\}$. Under the semantics of Theorem~\ref{thm:profile} the root can contain an additional object. Give it a singleton successor where $a$ alone realizes $K$ and take the reflexive closure of the two-world chain. Appendix~\ref{app:constant} proves that with constant domains atomic subsumption is $\mathsf{NP}$-hard with $U$ alone, or with one nominal and one ordinary property in the absence of $U$. The related nominal hardness proof for standpoint $\mathcal{EL}$ uses a global standpoint and box axioms enforcing rigidity of concept names \cite[\S4.3]{standpoint}. Here the atomic classes may vary freely.
 
 \subsection{Testing a successor directly}\label{sec:direct}
 
@@ -745,7 +745,7 @@ The polynomial $P$ bounds normalization, $n'$ bounds the domain translation, and
 \[
                     (2b+F_b+4)(b+14).
 \]
-These are upper bounds on syntax and calls. The separate paper arguments cover the nominal-free translation in Section~\ref{sec:counterpart}, the ordinary procedure in Lemma~\ref{lem:ordinary}, and the complexity reductions from published hard problems. Lean checks the local encoding in Proposition~\ref{prop:alias}, the one-world embedding and the reduction to atomic queries. The direct variant in Section~\ref{sec:direct}, the executable reasoner, parsing, profile validation, the identification of concrete datatype value spaces with exact types, and machine running times are outside the formalization.
+These are upper bounds on syntax and calls. The paper supplies the translation in Section~\ref{sec:counterpart}, the ordinary procedure in Lemma~\ref{lem:ordinary}, the circuit reduction and the hardness argument for Proposition~\ref{prop:alias}. Lean checks the local encoding in that proposition, the one-world embedding and the reduction to atomic queries. The direct variant in Section~\ref{sec:direct}, the executable reasoner, parsing, profile validation, the identification of concrete datatype value spaces with exact types, and the running time of the varying-domain algorithm are outside the formalization. For constant domains, Lean verifies the polynomial-time machine reductions in Appendix~\ref{app:constant}.
 
 \begin{thebibliography}{99}
 \bibitem{envelope}
@@ -785,5 +785,165 @@ W3C. \href{https://www.w3.org/TR/owl2-profiles/}{OWL 2 Web Ontology Language Pro
 W3C. \href{https://www.w3.org/TR/owl2-direct-semantics/}{OWL 2 Web Ontology Language Direct Semantics}, second edition, 2012.
 \bibitem{syntax}
 W3C. \href{https://www.w3.org/TR/owl2-syntax/}{OWL 2 Web Ontology Language Structural Specification and Functional-Style Syntax}, second edition, 2012.
+\bibitem{karp}
+R.~M.~Karp.
+\href{https://doi.org/10.1007/978-1-4684-2001-2_9}{Reducibility among combinatorial problems}.
+In \emph{Complexity of Computer Computations}, pp.~85--103, 1972.
 \end{thebibliography}
+
+\clearpage
+\appendix
+\section{Subsumption with constant object domains}\label{app:constant}
+
+Keep the pointed \textsf{S4} semantics of Section~\ref{sec:profile}, but require
+$\Delta_u=\Delta_w$ whenever $w$ is the evaluation world and $w\preceq u$.
+Write $\models_{\mathrm{cd}}$ for consequence under this restriction.
+Classes and ordinary properties may vary by world. The polynomial bound of
+Section~\ref{sec:counterpart} still holds for $\mathcal{EL}^+_\bot[\Diamond]$.
+Its countermodel already has the same domain $M^+$ at every world. We show
+what happens when we add either the universal property or a single nominal.
+
+\subsection{The universal object property}
+
+\begin{theorem}\label{thm:constant-u}
+Over constant domains, subsumption between atomic classes is $\mathsf{NP}$-hard
+in combined complexity even for consistent sets of class inclusions using only
+atomic classes, $\top$, conjunction, $\Diamond$ and $\exists U.C$.
+There are no individual names or ordinary properties.
+\end{theorem}
+
+\begin{proof}
+We reduce satisfiability of Boolean formulas in conjunctive normal form
+(CNF) \cite[Theorem~2]{karp}. Let $\varphi$ have variables
+$x_1,\ldots,x_n$ and clauses $K_1,\ldots,K_m$. Write $(i,b)\in K_j$ if the
+clause contains the literal made true by $x_i=b$, with $b\in\{0,1\}$.
+Use fresh atomic classes $S_0,\ldots,S_n$, $B_{i,b}$, $L$, $C_j$ and $G$.
+Abbreviate $\exists U.C$ by $E(C)$. At each world $E(C)$ contains every
+object if $C$ is nonempty, and is empty otherwise. Put
+$D=\Diamond C_1\sqcap\cdots\sqcap\Diamond C_m$, with $D=\top$ for $m=0$.
+Let $\mathcal T_\varphi$ consist of
+\[
+\begin{array}{rcl@{\qquad}l}
+ S_{i-1} &\sqsubseteq& \Diamond(S_i\sqcap B_{i,b})
+     & 1\le i\le n,\quad b\in\{0,1\},\\
+ S_n &\sqsubseteq& E(L),\\
+ E(B_{i,b})\sqcap\Diamond L &\sqsubseteq& C_j & (i,b)\in K_j,\\
+ E(D) &\sqsubseteq& G .
+\end{array}
+\]
+We claim that
+\[
+                 \varphi\text{ is satisfiable}
+                 \quad\Longleftrightarrow\quad
+                 \mathcal T_\varphi\models_{\mathrm{cd}} S_0\sqsubseteq G .
+\]
+
+Suppose $\sigma$ satisfies $\varphi$. At any accessible world $u_0$ take
+$d\in S_0^{u_0}$. Following the choices of $\sigma$ in the first row gives
+$u_0\preceq u_1\preceq\cdots\preceq u_n$ with
+$d\in(S_i\sqcap B_{i,\sigma(i)})^{u_i}$ for $1\le i\le n$. These worlds
+need not be distinct. Choose $y\in L^{u_n}$ by the second row.
+\emph{The same $y$ exists at every earlier choice.} For each $K_j$ choose
+a true literal $(i,\sigma(i))$. At $u_i$ the object $d$ witnesses
+$E(B_{i,\sigma(i)})$ for $y$, and $u_n$ witnesses $\Diamond L$ for $y$.
+Thus $y\in C_j^{u_i}$. By transitivity $y\in D^{u_0}$, so $d\in G^{u_0}$.
+
+For the converse, use the tree of binary prefixes of length at most $n$,
+ordered by prefix extension, including equality. The empty prefix is actual.
+The common domain consists of $d$ and a distinct object $y_\sigma$ for every
+total assignment $\sigma$. At a prefix $s$ of length $k$, set $S_k^s=\{d\}$
+and leave the other stages empty. Take $B_{i,b}$ to be the whole domain
+when $i\le k$ and $s_i=b$, and empty otherwise. Only at a leaf $\sigma$
+is $L$ nonempty, with sole member $y_\sigma$.
+
+At every world put $y_\sigma$ in $C_j$ exactly when $\sigma$ satisfies
+$K_j$, and give $d$ no clause labels. The first two rows hold by construction.
+If $y_\sigma$ satisfies $\Diamond L$ at $s$, then $s$ is a prefix of $\sigma$,
+so every applicable third-row inclusion gives a correct label. Set $G=E(D)$.
+This is a model for every $\varphi$, with $d$ in $S_0$ at the root.
+If $\varphi$ is unsatisfiable, $m>0$ and each $y_\sigma$ misses some clause at
+\emph{every} world. Thus $D$ and $G$ are empty, refuting the query.
+The construction emits two choices per variable and one inclusion per
+literal occurrence. Only the countermodel enumerates assignments.
+\end{proof}
+
+For example, take $\varphi=(x_1)\land(\neg x_1)$. At the root of the prefix
+model, $y_1$ witnesses $\Diamond C_1$ and $y_0$ witnesses $\Diamond C_2$.
+Thus $E(\Diamond C_1)\sqcap E(\Diamond C_2)$ contains $d$. The last row
+uses $E(\Diamond C_1\sqcap\Diamond C_2)$, which is empty because the two
+possibilities must hold of the same object.
+
+\newpage
+\subsection{One nominal without the universal property}
+
+\begin{theorem}\label{thm:constant-nominal}
+Over constant domains, subsumption between atomic classes is $\mathsf{NP}$-hard
+in combined complexity even for consistent sets of class inclusions using only
+atomic classes, $\top$, conjunction, $\Diamond$, one nominal $\{a\}$ and
+existential restrictions along one ordinary property $r$.
+\end{theorem}
+
+\begin{proof}
+Replace each $E(C)$ in $\mathcal T_\varphi$ by $\exists r.\exists r.C$.
+For the same $r$ and $a$ throughout, add
+\[
+  \top\sqsubseteq\exists r.\{a\},\qquad
+  C\sqsubseteq\exists r.(\{a\}\sqcap\exists r.C)
+        \quad(C=L,\ D,\ \text{or any }B_{i,b}).
+\]
+At each world every object has an $r$-edge to $a^*$. If $C$ has a member,
+the second inclusion forces $a^*$ to have an $r$-successor in $C$.
+Thus every object has a two-step $r$-path to $C$ if $C$ is nonempty,
+and none does if $C$ is empty. This recovers exactly $E(C)$.
+
+Every model of the new inclusions therefore satisfies $\mathcal T_\varphi$
+on the old vocabulary. Conversely, any constant-domain model of $\mathcal T_\varphi$
+expands by naming one object and taking $r$ to be all pairs at each world.
+This preserves $S_0$ and $G$. The extra inclusions add only $O(n+m+1)$ nodes.
+\end{proof}
+
+\paragraph{Why the domain condition matters.}
+For $n,m>0$ keep only $d$ at internal nodes and $d,y_\sigma$ at leaf
+$\sigma$. Restrict the classes accordingly and recompute $G=E(D)$ locally.
+The third row now applies only at leaves. At the root only $d$ is present,
+and it never receives a clause label. Thus $S_0\sqsubseteq G$ fails even
+for satisfiable $\varphi$. For the second encoding let $a$ name $d$ and
+take all local pairs for $r$.
+
+\paragraph{Size of the reductions.}
+Both range checks hold since there are no property axioms. Let $t$ count
+literal occurrences, including repetitions. Lean ends the conjunction in $D$
+with $\top$ and includes all $2n$ extra bit inclusions in
+Theorem~\ref{thm:constant-nominal}. The \texttt{OWLSource.nodes} counts
+including the query are
+\[
+\begin{array}{ll}
+ 17+16n+3m+10t & \text{with the universal property},\\
+ 51+38n+9m+12t & \text{with one nominal and one ordinary property}.
+\end{array}
+\]
+Number the variables occurring in the formula consecutively. The largest
+class index is at most $4(n+m)+2$, so each identifier takes $O(\log(n+m+2))$
+bits. One pass over the renumbered input suffices to emit the inclusions.
+Since the query is fixed, polynomial-time classification in either fragment
+would imply $\mathsf P=\mathsf{NP}$.
+
+\paragraph{Lean verification.}
+In \texttt{ModalEL.ConstantDomain}, \texttt{constant\_iff\_sat} proves both
+equivalences for the pointed semantics with constant live domains.
+Theorem \texttt{test\_iff} checks the nonemptiness tests, and
+\texttt{consistent} and \texttt{varying\_counter} verify the model claims.
+Theorems \texttt{allowed\_syntax}, \texttt{range\_checks} and
+\texttt{linear\_size} check the fragments, index bounds, range conditions
+and exact counts.
+
+Theorem \texttt{np\_hard} verifies a reduction from every language in
+$\mathsf{NP}$. An accepting run of $q$ steps of a nondeterministic machine
+with finitely many stacks corresponds to a tiling of a $(q+1)\times(q+1)$
+square. A variable records whether a given cell carries a given tile.
+Clauses require a tile at each cell and forbid incompatible neighbours and
+boundary violations. From a satisfying assignment we can choose any one of
+the selected tiles at each cell. Lean checks this correspondence and compiles
+the combined reduction to each fragment into a deterministic machine running
+in polynomial time in the input bit length.
 \end{document}

@@ -2,10 +2,12 @@
 
 ModalOWL ships two reasoners in one Protégé Desktop plugin. Both are also available on the command line and through the OWLAPI.
 
-| Protégé reasoner | Language | Accessibility | CLI | Paper |
-| --- | --- | --- | --- | --- |
-| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possibly` | S4, reflexive and transitive | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
-| **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possibly` and `necessarily` | S5, reflexive, transitive and symmetric | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
+| Protégé reasoner | Language | Accessibility | Combined complexity | CLI | Paper |
+| --- | --- | --- | --- | --- | --- |
+| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possibly` | S4, reflexive and transitive | P-complete for consistency, satisfiability, subsumption and instance checking<br>Polynomial time for classification | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
+| **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possibly` and `necessarily` | S5, reflexive, transitive and symmetric | N2ExpTime-complete for consistency and satisfiability<br>co-N2ExpTime-complete for subsumption and instance checking<br>FP<sup>N2ExpTime</sup><sub>∥</sub>-complete for classification | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
+
+Both rows assume [varying domains](#individual-names-and-varying-domains). [Modal EL](#modal-el) uses the expanded range check. [Modal DL](#modal-dl) assumes regular role hierarchies and, for unary datatypes, the paper’s capacity condition. When role automata can be built in polynomial time, NExpTime replaces N2ExpTime throughout the DL row. The symbol ∥ denotes parallel oracle queries.
 
 Both reasoners distinguish facts at the actual world from laws that hold at every accessible world. The choice of reasoner can change the answer even when an ontology uses only EL constructors and possibility.
 
