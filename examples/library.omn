@@ -1,0 +1,41 @@
+Prefix: : <https://example.org/library#>
+Ontology: <https://example.org/library>
+
+ObjectProperty: :handles
+
+ObjectProperty: :borrows
+    SubPropertyOf: :handles
+    EquivalentTo: :loans
+    Domain: :Reader
+    Range: :Book
+
+ObjectProperty: :loans
+
+ObjectProperty: :returns
+
+DataProperty: :id
+
+DataProperty: :code
+    SubPropertyOf: :id
+
+Class: :Book
+
+Class: :Reader
+    SubClassOf: :Member
+
+Class: :Member
+    SubClassOf: possibly (:borrows some :Book)
+
+Individual: :Rita
+    Types: possibly (:returns value :Hamlet)
+    Facts: :borrows :Hamlet
+
+Individual: :Ada
+    Types: :Member
+
+Individual: :Hamlet
+    Types: possibly (:id value "future")
+    Facts: :code "HB-7"
+    SameAs: :Copy
+
+Individual: :Copy

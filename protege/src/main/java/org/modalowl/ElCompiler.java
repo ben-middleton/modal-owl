@@ -105,6 +105,9 @@ final class ElCompiler {
 
     boolean contains(OWLClassExpression c) { return concepts.containsKey(c); }
     int nominal(OWLIndividual a) { return expr(df.getOWLObjectOneOf(a)); }
+    int objectId(OWLObjectPropertyExpression p) { return objects.getOrDefault(p,-1); }
+    int dataId(OWLDataProperty p) { return data.getOrDefault(p,-1); }
+    int literal(OWLLiteral value) { return types.range(df.getOWLDataOneOf(value)).value; }
 
     int expr(OWLClassExpression c) {
         Integer known = concepts.get(c);

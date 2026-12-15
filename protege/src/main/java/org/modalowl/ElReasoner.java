@@ -5,12 +5,15 @@ import java.util.*;
 import java.util.function.Function;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.reasoner.*;
+import org.semanticweb.owlapi.reasoner.impl.*;
 
 /** OWL 2 EL with pointed S4 possibility, evaluated by the bundled Rust classifier. */
 final class ElReasoner extends ClassReasonerBase {
     private final NativeEngine engine = new NativeEngine();
     private ElActualTypes actual;
     private ElCompiler compiled;
+    private PropertyHierarchy<OWLObjectPropertyExpression> objects;
+    private Values values;
 
     ElReasoner(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) { super(o,config,mode); }
     public String getReasonerName() { return ElReasonerInfo.NAME; }
@@ -19,6 +22,8 @@ final class ElReasoner extends ClassReasonerBase {
     @Override void clearEngine() {
         actual = null;
         compiled = null;
+        objects = null;
+        values = null;
     }
 
     private ElCompiler prepare(Collection<OWLClassExpression> extra) {
@@ -34,25 +39,61 @@ final class ElReasoner extends ClassReasonerBase {
         return result;
     }
 
+    private Hierarchy classify(ElCompiler c, List<OWLClassExpression> terms, List<OWLClass> classes) {
+        int[] ids = terms.stream().mapToInt(c::expr).toArray();
+        StringBuilder request = new StringBuilder(c.program).append("classify");
+        for (int id : ids) request.append(' ').append(id);
+        request.append('\n');
+        return engine.evaluate(request.toString(),getTimeOut(),input -> new Hierarchy(terms,classes,ids,input));
+    }
+
     synchronized Hierarchy hierarchy(OWLClassExpression term) {
         if (cached == null || !cached.contains(term)) {
             ElCompiler c = prepare(Collections.singleton(term));
             List<OWLClassExpression> terms = new ArrayList<>(names);
             if (!terms.contains(term)) terms.add(term);
-            int[] ids = terms.stream().mapToInt(c::expr).toArray();
-            StringBuilder request = new StringBuilder(c.program).append("classify");
-            for (int id : ids) request.append(' ').append(id);
-            request.append('\n');
             ReasonerProgressMonitor monitor = monitor();
             monitor.reasonerTaskStarted("Classifying " + getReasonerName());
             try {
-                cached = engine.evaluate(request.toString(),getTimeOut(),
-                    input -> new Hierarchy(terms,names,ids,input));
+                cached = classify(c,terms,names);
                 consistent = !cached.le(getOWLDataFactory().getOWLThing(),getOWLDataFactory().getOWLNothing());
             } finally { monitor.reasonerTaskStopped(); }
         }
         if (!consistent) throw new InconsistentOntologyException();
         return cached;
+    }
+
+    private void checkProperty(OWLEntity p) {
+        if (!isConsistent()) throw new InconsistentOntologyException();
+        if (getFreshEntityPolicy() == FreshEntityPolicy.DISALLOW && !p.isBuiltIn() && !signature.contains(p))
+            throw new FreshEntitiesException(p);
+    }
+
+    // r is included in s iff (r some X) is necessarily included in (s some X)
+    // for a fresh X. A countermodel can interpret X as the one missing edge's
+    // endpoint. Classify all named roles together, outside the class cache.
+    @Override PropertyHierarchy<OWLObjectPropertyExpression> objects(OWLObjectPropertyExpression p) {
+        if (p.isAnonymous()) throw new UnsupportedOperationException("Modal EL requires named object properties.");
+        checkProperty(p.asOWLObjectProperty());
+        boolean fresh = !p.isOWLTopObjectProperty() && !p.isOWLBottomObjectProperty() && !signature.contains(p);
+        if (!fresh && objects != null) return objects;
+        engine.begin();
+        OWLDataFactory df = getOWLDataFactory();
+        Set<OWLObjectPropertyExpression> roles = new TreeSet<>();
+        roles.add(df.getOWLTopObjectProperty());
+        roles.add(df.getOWLBottomObjectProperty());
+        for (OWLEntity e : signature)
+            if (e.isOWLObjectProperty() && !Compiler.modal(e.asOWLObjectProperty())) roles.add(e.asOWLObjectProperty());
+        OWLClass x = df.getOWLClass(IRI.create("urn:modalowl:probe:" + UUID.randomUUID()));
+        Map<OWLObjectPropertyExpression,OWLClassExpression> probes = new LinkedHashMap<>();
+        for (OWLObjectPropertyExpression role : roles) probes.put(role,df.getOWLObjectSomeValuesFrom(role,x));
+        if (fresh) probes.put(p,df.getOWLObjectSomeValuesFrom(p,x));
+        List<OWLClassExpression> terms = new ArrayList<>(probes.values());
+        Hierarchy h = classify(new ElCompiler(source,terms),terms,Collections.emptyList());
+        PropertyHierarchy<OWLObjectPropertyExpression> result = new PropertyHierarchy<>(roles,
+            (r,s) -> h.le(probes.get(r),probes.get(s)),OWLObjectPropertyNode::new);
+        if (!fresh) objects = result;
+        return result;
     }
 
     private static boolean answer(BufferedReader reader) throws IOException {
@@ -175,8 +216,68 @@ final class ElReasoner extends ClassReasonerBase {
     public synchronized Node<OWLNamedIndividual> getSameIndividuals(OWLNamedIndividual a) {
         return types(getOWLDataFactory().getOWLThing(),a).same(a);
     }
-    public synchronized void precomputeInferences(InferenceType... requests) {
-        List<InferenceType> wanted = Arrays.asList(requests);
+
+    // Protégé asks about every property when an individual is selected.
+    // One actual-world saturation supplies all its named and literal values.
+    private static final class Values {
+        final OWLNamedIndividual subject;
+        final ElCompiler compiler;
+        final Map<Integer,Set<Integer>> objects = new HashMap<>(), data = new HashMap<>();
+
+        Values(OWLNamedIndividual subject, ElCompiler compiler, BufferedReader input) throws IOException {
+            this.subject = subject;
+            this.compiler = compiler;
+            String line = input.readLine();
+            if (line == null) throw new ReasonerInternalException("Missing native property values");
+            StringTokenizer tokens = new StringTokenizer(line);
+            while (tokens.hasMoreTokens()) {
+                String kind = tokens.nextToken();
+                if (!kind.equals("o") && !kind.equals("d"))
+                    throw new ReasonerInternalException("Unexpected property kind: " + kind);
+                int role = Integer.parseInt(tokens.nextToken()), value = Integer.parseInt(tokens.nextToken());
+                (kind.equals("o") ? objects : data).computeIfAbsent(role,k -> new HashSet<>()).add(value);
+            }
+        }
+    }
+
+    private Values values(OWLNamedIndividual a) {
+        if (values != null && values.subject.equals(a)) return values;
+        ElCompiler c = prepare(List.of(getOWLDataFactory().getOWLObjectOneOf(a)));
+        values = checked(c,"values " + c.nominal(a) + "\n",input -> new Values(a,c,input));
+        return values;
+    }
+
+    public synchronized NodeSet<OWLNamedIndividual> getObjectPropertyValues(OWLNamedIndividual a, OWLObjectPropertyExpression p) {
+        OWLNamedIndividualNodeSet result = new OWLNamedIndividualNodeSet();
+        if (Compiler.modal(p.getNamedProperty())) return result;
+        checkProperty(p.getNamedProperty());
+        OWLDataFactory df = getOWLDataFactory();
+        if (p.isAnonymous()) return getInstances(df.getOWLObjectHasValue(p.getNamedProperty(),a),false);
+        Values row = values(a);
+        Set<Integer> targets = row.objects.getOrDefault(row.compiler.objectId(p),Collections.emptySet());
+        if (!targets.isEmpty() || p.isOWLTopObjectProperty()) for (OWLNamedIndividual b : individuals) {
+            if (p.isOWLTopObjectProperty() || targets.contains(row.compiler.nominal(b)))
+                result.addNode(getIndividualNodeSetPolicy() == IndividualNodeSetPolicy.BY_SAME_AS
+                    ? getSameIndividuals(b) : new OWLNamedIndividualNode(b));
+        }
+        return result;
+    }
+
+    public synchronized Set<OWLLiteral> getDataPropertyValues(OWLNamedIndividual a, OWLDataProperty p) {
+        checkProperty(p);
+        if (p.isOWLTopDataProperty()) {
+            checkSignature(List.of(getOWLDataFactory().getOWLObjectOneOf(a)));
+            return new HashSet<>(literals());
+        }
+        Values row = values(a);
+        Set<Integer> ids = row.data.getOrDefault(row.compiler.dataId(p),Collections.emptySet());
+        Set<OWLLiteral> result = new HashSet<>();
+        if (!ids.isEmpty()) for (OWLLiteral value : literals())
+            if (ids.contains(row.compiler.literal(value))) result.add(value);
+        return result;
+    }
+
+    @Override void precompute(List<InferenceType> wanted) {
         OWLClass top = getOWLDataFactory().getOWLThing();
         if (wanted.contains(InferenceType.CLASS_HIERARCHY)) hierarchy(top);
         if (wanted.contains(InferenceType.CLASS_ASSERTIONS)) types(top,null);

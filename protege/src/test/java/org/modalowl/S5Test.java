@@ -207,6 +207,11 @@ final class S5Test {
             "modal filler");
         require(e.parse("possibly inverse r some necessarily A").equals(possible(
             df.getOWLObjectSomeValuesFrom(r.getInverseProperty(),necessary(A)))),"inverse restriction");
+        require(e.parse("possibly INVERSE (r) SOME necessarily A").equals(possible(
+            df.getOWLObjectSomeValuesFrom(r.getInverseProperty(),necessary(A)))),"parenthesized inverse property");
+        require(e.parse("necessarily inverse (r) MAX 1 OR B").equals(or(necessary(
+            df.getOWLObjectMaxCardinality(1,r.getInverseProperty())),B)),"inverse count and precedence");
+        require(e.parse("possibly NOT A AND B").equals(and(possible(not(A)),B)),"ordinary keyword case");
         require(e.parse("necessarily r exactly 2 possibly A and B").equals(and(necessary(
             df.getOWLObjectExactCardinality(2,r,possible(A))),B)),"qualified cardinality");
         require(e.parse("necessarily r max 1 or B").equals(or(necessary(df.getOWLObjectMaxCardinality(1,r)),B)),
@@ -214,12 +219,31 @@ final class S5Test {
         require(e.parse("necessarily {alice}").equals(necessary(one)),"nominal operand");
         String ordinary = "'necessarily' :possibly <urn:necessarily> \"possibly storm\" # necessarily";
         require(Manchester.read(ordinary).equals(ordinary),"quoted or prefixed names and comments");
+        for (String quote : List.of("\"","'")) {
+            String longText = quote + ("possibly \\" + quote + " necessarily ").repeat(1000) + quote;
+            require(Manchester.read(longText + " possibly A").equals(longText + " " + Manchester.read("possibly A")),
+                "long escaped string before an operator");
+        }
         for (String keyword : List.of("possibly","necessarily")) {
             try { e.parse(keyword); throw new AssertionError("missing operand after " + keyword); }
             catch (IllegalArgumentException expected) {
                 require(expected.getMessage().equals("Missing operand after " + keyword),expected.toString());
             }
         }
+
+        OWLClass diamond = cls("possibly"), box = cls("necessarily");
+        m.addAxioms(o,Set.of(df.getOWLDeclarationAxiom(diamond),df.getOWLDeclarationAxiom(box),
+            df.getOWLSubClassOfAxiom(A,possible(diamond)),df.getOWLSubClassOfAxiom(diamond,box),
+            df.getOWLSubClassOfAxiom(possible(box),diamond),df.getOWLSubClassOfAxiom(necessary(diamond),possible(box))));
+        Expressions names = new Expressions(o);
+        require(names.parse("possibly 'possibly'").equals(possible(diamond))
+            && names.parse("'necessarily'").equals(box),"quoted operator names");
+        ManchesterSyntaxDocumentFormat format = new ManchesterSyntaxDocumentFormat();
+        format.setDefaultPrefix(BASE);
+        StringDocumentTarget out = new StringDocumentTarget();
+        m.saveOntology(o,format,out);
+        OWLOntology copy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(out.toString()));
+        require(copy.getLogicalAxioms().equals(o.getLogicalAxioms()),"default-prefix modal names\n" + out);
 
         for (String bad : List.of("[] owl:necessityOf :A, :B", "[] owl:necessityOf :A ; owl:possibilityOf :B",
                 "[] owl:necessityOf :A ; owl:complementOf :B", "[] owl:necessityOf \"A\"",

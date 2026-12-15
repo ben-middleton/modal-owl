@@ -7,6 +7,34 @@ fn run(program: &str) -> String {
 }
 
 #[test]
+fn property_values_at_the_point() {
+    // Names 3 and 4 coincide. The chain 2;3 implies a 4-edge to 5.
+    // The 5-edge only requires an anonymous witness. The 6-edge to 5
+    // and data value 12 are only possible.
+    let program = "def nom\ndef nom\ndef nom\ndef nom\nsub 4 3\n\
+        def some 2 3\ndef some 3 5\ndef some 4 5\nchain 4 2 3\n\
+        def some 5 0\ndef some 6 5\ndef possible 10\n\
+        def data 2 1 11\ndsub 2 3\ndef data 3 1 11\ndef data 4 1 -\n\
+        def data 4 1 12\ndef possible 15\n\
+        actual 2 6\nactual 3 7\nactual 2 9\nactual 2 11\n\
+        actual 2 12\nactual 2 14\nactual 2 16\n";
+    assert_eq!(
+        run(&format!(
+            "{program}values 2\nvalues 3\nvalues 4\nvalues 5\n"
+        )),
+        "o 2 3 o 2 4 o 4 5 d 2 11 d 3 11 \no 3 5 \no 3 5 \n\n"
+    );
+    assert_eq!(
+        run(&format!(
+            "{program}instance 2 8\ninstance 2 10\ninstance 2 13\ninstance 2 15\n"
+        )),
+        "true\nfalse\ntrue\nfalse\n"
+    );
+    assert_eq!(run(&format!("{program}actual 2 1\nvalues 2\n")), "*\n");
+    assert!(protocol::run("values 0".as_bytes(), Vec::new()).is_err());
+}
+
+#[test]
 fn actual_and_necessary_membership_in_one_batch() {
     // 2 = p, 3 = Child, 4 = Adult, 5 = possible Adult
     let laws = "def nom\ndef atom\ndef atom\ndef possible 4\ndef and 3 4\nsub 6 1\nsub 3 5\n";

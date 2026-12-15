@@ -57,6 +57,45 @@ public final class IntegrationTest {
         }
     }
 
+    static void galleryRoundTrips() throws Exception {
+        OWLOntologyManager m = manager();
+        OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/gallery.omn"));
+        Set<OWLAxiom> original = o.getAxioms();
+        Expressions e = new Expressions(o);
+        OWLNamedIndividual work = e.getOWLIndividual("Sunrise");
+        OWLAxiom serial = df.getOWLDataPropertyAssertionAxiom(e.getOWLDataProperty("serial"),work,"2025-9");
+        require(o.containsAxiom(serial) && o.getLogicalAxioms().stream().filter(OWLAxiom::isAnnotated).count() == 4,
+            "gallery source annotations and serial number");
+        // A document can contain the annotated inverse and serial number
+        // before the first modal expression is added in the editor.
+        OWLAxiom inverse = o.getAxioms(AxiomType.INVERSE_OBJECT_PROPERTIES).iterator().next();
+        OWLOntology plain = m.createOntology(Set.of(inverse,serial));
+        StringDocumentTarget turtle = new StringDocumentTarget();
+        m.saveOntology(plain,new TurtleDocumentFormat(),turtle);
+        OWLOntology plainCopy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(turtle.toString()));
+        require(plainCopy.containsAxiom(inverse) && plainCopy.containsAxiom(serial),"annotated inverse before modal edits");
+        for (OWLDocumentFormat format : List.of(new ManchesterSyntaxDocumentFormat(),
+                new TurtleDocumentFormat(),new RDFXMLDocumentFormat())) {
+            format.asPrefixOWLOntologyFormat().setDefaultPrefix("https://example.org/gallery#");
+            StringDocumentTarget out = new StringDocumentTarget();
+            m.saveOntology(o,format,out);
+            require(o.getAxioms().equals(original),"saving changed the live ontology");
+            Set<OWLAxiom> expected = new HashSet<>(o.getLogicalAxioms());
+            // RDF triples point in the named property's direction.
+            if (!(format instanceof ManchesterSyntaxDocumentFormat)) {
+                for (var a : o.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION)) {
+                    expected.remove(a);
+                    expected.add(a.getSimplified().getAnnotatedAxiom(a.getAnnotations()));
+                }
+            }
+            OWLOntology copy = manager().loadOntologyFromOntologyDocument(new StringDocumentSource(out.toString()));
+            require(copy.containsAxiom(serial),"inverse axiom annotation consumed an unrelated fact in " + format);
+            require(copy.getLogicalAxioms().equals(expected) && copy.getAnnotations().equals(o.getAnnotations())
+                && copy.getObjectPropertiesInSignature().equals(o.getObjectPropertiesInSignature()),
+                "gallery axioms or annotations changed in " + format + "\n" + out);
+        }
+    }
+
     static void hierarchyAndChanges(OWLReasonerFactory factory) throws Exception {
         OWLOntologyManager m = manager();
         OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/weather.ttl"));
@@ -283,6 +322,7 @@ public final class IntegrationTest {
             dataKey(factory);
         }
         roundTrips();
+        galleryRoundTrips();
         importsAndNegation();
         profileRestrictions();
         regularity();

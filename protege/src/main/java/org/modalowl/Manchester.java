@@ -2,6 +2,7 @@ package org.modalowl;
 
 import java.io.StringWriter;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.regex.*;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxObjectRenderer;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterOWLSyntaxPrefixNameShortFormProvider;
@@ -11,14 +12,18 @@ import org.semanticweb.owlapi.util.ShortFormProvider;
 /** Rewrite only complete Manchester tokens. Quoted names, IRIs, comments and
  * annotation strings retain their original spelling, escapes and whitespace. */
 final class Manchester {
+    // The quoted alternatives are disjoint. Possessive repetition keeps long
+    // labels and comments from using a regex stack frame per character.
     private static final Pattern TOKENS = Pattern.compile(
-        "#[^\r\n]*|<[^\\s<>]*>|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
+        "#[^\r\n]*|<[^\\s<>]*>|\"(?:\\\\.|[^\"\\\\])*+\"|'(?:\\\\.|[^'\\\\])*+'|[^\\s(){}\\[\\],<>\"'#]+|\\S");
     static final String ROLE = "<" + Compiler.MODAL_ROLE + ">";
     private static final String POSSIBLY = "possibly", NECESSARILY = "necessarily";
     static final Set<String> MODAL = Set.of(POSSIBLY,NECESSARILY);
     private static final Set<String> QUANTIFIERS = Set.of("some","value","only");
     private static final Set<String> COUNTS = Set.of("min","max","exactly");
-    private static final Set<String> ENDS = Set.of(")","]","}",",","and","or","SubClassOf","EquivalentTo","DisjointWith");
+    private static final Set<String> ENDS = Set.of(")","]","}",",","and","or","subclassof","equivalentto","disjointwith");
+    private static final Set<String> FRAMES = Set.of("class:","objectproperty:","dataproperty:","individual:",
+        "datatype:","annotationproperty:");
 
     static String quoted(String name) { return MODAL.contains(name) ? "'" + name + "'" : name; }
 
@@ -34,11 +39,30 @@ final class Manchester {
         return subject instanceof OWLObjectOneOf ? text : "(" + text + ")";
     }
 
-    // OWLAPI 4 writes named class frames and n-ary axioms. Supply the
-    // remaining laws with no named class to host their frame.
+    // Supply the anonymous frames and annotated sections omitted by OWLAPI 4.
     static String generalAxioms(OWLOntology o, OWLDocumentFormat format) {
-        ShortFormProvider names = new ManchesterOWLSyntaxPrefixNameShortFormProvider(format);
+        ShortFormProvider names = new ManchesterOWLSyntaxPrefixNameShortFormProvider(format) {
+            @Override public String getShortForm(OWLEntity entity) {
+                String name = super.getShortForm(entity);
+                // OWLAPI resolves a reference using the spelling in its declaration.
+                return MODAL.contains(name) ? ":" + name : name;
+            }
+        };
         StringBuilder out = new StringBuilder();
+        for (var ax : new TreeSet<>(o.getAxioms(AxiomType.DISJOINT_UNION))) {
+            if (!ax.isAnnotated()) continue;
+            out.append("\nClass: ").append(names.getShortForm(ax.getOWLClass()))
+                .append("\n    DisjointUnionOf: ").append(annotations(ax,names));
+            StringJoiner parts = new StringJoiner(", ");
+            for (OWLClassExpression c : ax.getClassExpressions()) parts.add(render(c,names));
+            out.append(parts).append('\n');
+        }
+        for (var ax : new TreeSet<>(o.getAxioms(AxiomType.INVERSE_OBJECT_PROPERTIES))) {
+            if (!ax.isAnnotated()) continue;
+            out.append("\nObjectProperty: ").append(render(ax.getFirstProperty(),names))
+                .append("\n    InverseOf: ").append(annotations(ax,names))
+                .append(render(ax.getSecondProperty(),names)).append('\n');
+        }
         for (OWLSubClassOfAxiom ax : new TreeSet<>(o.getAxioms(AxiomType.SUBCLASS_OF))) {
             if (!ax.getSubClass().isAnonymous()) continue;
             boolean reverse = !ax.getSuperClass().isAnonymous();
@@ -167,9 +191,9 @@ final class Manchester {
         }
     }
 
-    static String read(String text) { return translate(text).text; }
+    static String read(String text) { return translate(text,name -> false).text; }
 
-    static Translation translate(String text) {
+    static Translation translate(String text, Predicate<String> knownName) {
         if (!text.contains(POSSIBLY) && !text.contains(NECESSARILY))
             return new Translation(text,Collections.emptyList());
         List<String> words = new ArrayList<>();
@@ -182,6 +206,14 @@ final class Manchester {
             stops.add(tokens.end());
         }
         int n = words.size();
+        // Protégé displays stand-alone entities without quotes and OWLAPI
+        // omits the default prefix in frames. Preserve a known name where
+        // an operator cannot have an operand, including in older exports.
+        Set<String> declared = new HashSet<>();
+        for (int i = 1; i < n; i++)
+            if (MODAL.contains(words.get(i)) && FRAMES.contains(words.get(i-1).toLowerCase(Locale.ROOT)))
+                declared.add(words.get(i));
+        boolean[] operator = new boolean[n];
         int[] end = new int[n], closing = new int[n];
         Deque<Integer> brackets = new ArrayDeque<>();
         // Compute the extent of one unary operand. OWLAPI requires parentheses
@@ -192,22 +224,29 @@ final class Manchester {
             if (w.equals(")") || w.equals("}") || w.equals("]")) brackets.push(i);
             else if (w.equals("(") || w.equals("{") || w.equals("[")) {
                 if (!brackets.isEmpty()) end[i] = brackets.pop();
-            } else if (MODAL.contains(w)) {
-                if (i+1 == n || endsOperand(words.get(i+1)))
-                    throw new IllegalArgumentException("Missing operand after " + w);
-                end[i] = end[i+1];
-                closing[end[i]]++;
-            } else if (i+1 < n && (w.equals("not") || w.equals("inverse") || words.get(i+1).equals("["))) {
-                end[i] = end[i+1];
-            } else if (i+2 < n && QUANTIFIERS.contains(words.get(i+1))) {
-                end[i] = end[i+2];
-            } else if (i+2 < n && COUNTS.contains(words.get(i+1))) {
-                end[i] = i+3 < n && !endsOperand(words.get(i+3)) ? end[i+3] : i+2;
-            } else if (i+1 < n && words.get(i+1).equalsIgnoreCase("Self")) {
-                end[i] = i+1;
-            } else if (i+1 < n && (words.get(i+1).startsWith("@") || words.get(i+1).startsWith("^^"))) {
-                end[i] = i+1;
-                if (words.get(i+1).equals("^^") && i+2 < n) end[i]++;
+            } else {
+                if (MODAL.contains(w)) {
+                    String next = i+1 < n ? words.get(i+1).toLowerCase(Locale.ROOT) : "";
+                    if (i+1 == n || endsOperand(next) || QUANTIFIERS.contains(next) || COUNTS.contains(next)
+                            || next.equals("self")) {
+                        if (!declared.contains(w) && !knownName.test(w))
+                            throw new IllegalArgumentException("Missing operand after " + w);
+                    } else {
+                        operator[i] = true;
+                        end[i] = end[i+1];
+                        closing[end[i]]++;
+                        continue;
+                    }
+                }
+                if (i+1 < n && (w.equalsIgnoreCase("not") || words.get(i+1).equals("["))) {
+                    end[i] = end[i+1];
+                } else if (i+1 < n && w.equalsIgnoreCase("inverse")) {
+                    // OWLAPI renders inverse properties as "inverse (p)".
+                    end[i] = restrictionEnd(words,end,end[i+1]);
+                } else if (i+1 < n && (words.get(i+1).startsWith("@") || words.get(i+1).startsWith("^^"))) {
+                    end[i] = i+1;
+                    if (words.get(i+1).equals("^^") && i+2 < n) end[i]++;
+                } else end[i] = restrictionEnd(words,end,i);
             }
         }
         List<Edit> edits = new ArrayList<>();
@@ -215,7 +254,7 @@ final class Manchester {
         int pos = 0;
         for (int i = 0; i < n; i++) {
             out.append(text,pos,starts.get(i));
-            if (MODAL.contains(words.get(i))) {
+            if (operator[i]) {
                 int start = out.length();
                 out.append('(').append(ROLE).append(words.get(i).equals(POSSIBLY) ? " some (" : " only (");
                 edits.add(new Edit(start,out.length(),starts.get(i),stops.get(i)));
@@ -231,7 +270,18 @@ final class Manchester {
     }
 
     private static boolean endsOperand(String token) {
-        return ENDS.contains(token) || token.endsWith(":");
+        return ENDS.contains(token.toLowerCase(Locale.ROOT)) || token.endsWith(":");
+    }
+
+    private static int restrictionEnd(List<String> words, int[] end, int property) {
+        int n = words.size();
+        if (property+1 >= n) return property;
+        String keyword = words.get(property+1).toLowerCase(Locale.ROOT);
+        if (keyword.equals("self")) return property+1;
+        if (property+2 < n && QUANTIFIERS.contains(keyword)) return end[property+2];
+        if (property+2 < n && COUNTS.contains(keyword))
+            return property+3 < n && !endsOperand(words.get(property+3)) ? end[property+3] : property+2;
+        return property;
     }
 
     static String write(String text, Set<String> roleNames) {
@@ -245,6 +295,13 @@ final class Manchester {
         StringBuilder out = new StringBuilder();
         int pos = 0;
         for (int i = 0; i < tokens.size(); i++) {
+            // All operators in this input are still encoded as restrictions.
+            // A bare spelling here is an entity in the default namespace.
+            if (MODAL.contains(tokens.get(i))) {
+                out.append(text,pos,spans.get(i)[0]).append(':');
+                pos = spans.get(i)[0];
+                continue;
+            }
             if (!roleNames.contains(tokens.get(i))) continue;
             if (i > 0 && tokens.get(i-1).equals("ObjectProperty:")) {
                 out.append(text,pos,spans.get(i-1)[0]);

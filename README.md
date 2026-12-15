@@ -54,6 +54,8 @@ The ontology declares `worksWith` symmetric. The asserted edge from Sky to Lee i
 4. Under **Entities → Classes**, use **+** beside **SubClass Of** or **Equivalent To**. Try `possibly Adult` with either reasoner. With Modal DL the editor also accepts `necessarily (Pilot or Navigator)` and `possibly (Pilot and (worksWith exactly 1 Pilot))`. For a complex left side, use **General class axioms**, for example `possibly Pilot SubClassOf necessarily possibly Pilot`.
 5. Synchronize the reasoner after edits. Saving in any of the three formats writes the public modal syntax. Turtle exports use the OWLAPI layout, with sections for classes, properties and individuals, inline expressions and compact lists.
 
+The [desktop test notes](protege/TESTING.md) walk through DL Query, the inferred property tree and editing with the [library](examples/library.omn) and [gallery](examples/gallery.omn) ontologies.
+
 ## Command-line reference
 
 Place `--el` or `--dl` before the command. Omitting the flag selects Modal DL. The reasoner stays fixed for the entire imports closure and query.
@@ -260,7 +262,7 @@ try {
 }
 ```
 
-Both [Modal EL](protege/src/main/java/org/modalowl/ElReasoner.java) and [Modal DL](protege/src/main/java/org/modalowl/ModalReasoner.java) support consistency, satisfiability, class hierarchies, instance and type queries, equality, subsumption and assertion checks. Modal DL also provides property hierarchies, difference and property values. It accepts all logical OWL 2 DL axiom types as entailment queries, including keys and datatype definitions. Data property value enumeration checks the literals in the ontology. An assertion query can test an additional literal. Buffered changes take effect on `flush()`. The editor hides the reserved OWLAPI property used to represent modal expressions internally.
+Both [Modal EL](protege/src/main/java/org/modalowl/ElReasoner.java) and [Modal DL](protege/src/main/java/org/modalowl/ModalReasoner.java) support consistency, satisfiability, class hierarchies, instance and type queries, equality, subsumption and assertion checks. Both also provide the hierarchy of named object properties and the actual object and data property values of individuals. Modal DL additionally supports inverse expressions in property hierarchies, data property hierarchies and difference queries. It accepts all logical OWL 2 DL axiom types as entailment queries, including keys and datatype definitions. Data property value enumeration checks the literals in the ontology. An assertion query can test an additional literal. Buffered changes take effect on `flush()`. The editor hides the reserved OWLAPI property used to represent modal expressions internally.
 
 ## Verification
 

@@ -111,8 +111,7 @@ final class ModalReasoner extends PropertyReasoner {
         return types(getOWLDataFactory().getOWLThing(),a).same(a);
     }
 
-    public synchronized void precomputeInferences(InferenceType... requests) {
-        List<InferenceType> wanted = Arrays.asList(requests);
+    @Override void precompute(List<InferenceType> wanted) {
         if (wanted.contains(InferenceType.CLASS_HIERARCHY)) hierarchy(getOWLDataFactory().getOWLThing());
         if (wanted.contains(InferenceType.CLASS_ASSERTIONS)) {
             checked();

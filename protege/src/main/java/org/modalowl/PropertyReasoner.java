@@ -4,8 +4,6 @@ import java.util.*;
 import org.semanticweb.owlapi.model.*;
 import org.semanticweb.owlapi.reasoner.*;
 import org.semanticweb.owlapi.reasoner.impl.*;
-import org.semanticweb.owlapi.util.OWLObjectVisitorAdapter;
-import org.semanticweb.owlapi.util.OWLObjectWalker;
 import static org.modalowl.Compiler.DF;
 
 /** Additional OWLAPI services, reduced to necessary inclusions and actual
@@ -14,7 +12,6 @@ abstract class PropertyReasoner extends ClassReasonerBase {
     private final Map<OWLAxiom,Boolean> properties = new HashMap<>();
     private PropertyHierarchy<OWLObjectPropertyExpression> objects;
     private PropertyHierarchy<OWLDataProperty> data;
-    private Set<OWLLiteral> literals;
 
     PropertyReasoner(OWLOntology o, OWLReasonerConfiguration config, BufferingMode mode) { super(o,config,mode); }
 
@@ -25,7 +22,6 @@ abstract class PropertyReasoner extends ClassReasonerBase {
         properties.clear();
         objects = null;
         data = null;
-        literals = null;
     }
 
     private static IRI fresh() { return IRI.create("urn:modalowl:probe:" + UUID.randomUUID()); }
@@ -140,7 +136,7 @@ abstract class PropertyReasoner extends ClassReasonerBase {
         throw new UnsupportedEntailmentTypeException(a);
     }
 
-    private PropertyHierarchy<OWLObjectPropertyExpression> objects(OWLObjectPropertyExpression p) {
+    @Override PropertyHierarchy<OWLObjectPropertyExpression> objects(OWLObjectPropertyExpression p) {
         checkQuery(p);
         if (objects == null) {
             Set<OWLObjectPropertyExpression> roles = new TreeSet<>();
@@ -151,7 +147,7 @@ abstract class PropertyReasoner extends ClassReasonerBase {
                     roles.add(name);
                     roles.add(inverse(name));
                 }
-            objects = new PropertyHierarchy<>(roles,this::included,this::disjoint,OWLObjectPropertyNode::new);
+            objects = new PropertyHierarchy<>(roles,this::included,OWLObjectPropertyNode::new);
         }
         return objects;
     }
@@ -163,28 +159,13 @@ abstract class PropertyReasoner extends ClassReasonerBase {
             roles.add(DF.getOWLTopDataProperty());
             roles.add(DF.getOWLBottomDataProperty());
             for (OWLAxiom a : getReasonerAxioms()) roles.addAll(a.getDataPropertiesInSignature());
-            data = new PropertyHierarchy<>(roles,this::included,this::disjoint,OWLDataPropertyNode::new);
+            data = new PropertyHierarchy<>(roles,this::included,OWLDataPropertyNode::new);
         }
         return data;
     }
 
-    public Node<OWLObjectPropertyExpression> getTopObjectPropertyNode() {
-        return getEquivalentObjectProperties(DF.getOWLTopObjectProperty());
-    }
-    public Node<OWLObjectPropertyExpression> getBottomObjectPropertyNode() {
-        return getEquivalentObjectProperties(DF.getOWLBottomObjectProperty());
-    }
-    public synchronized NodeSet<OWLObjectPropertyExpression> getSubObjectProperties(OWLObjectPropertyExpression p, boolean direct) {
-        return new OWLObjectPropertyNodeSet(objects(p).relatives(p,true,direct));
-    }
-    public synchronized NodeSet<OWLObjectPropertyExpression> getSuperObjectProperties(OWLObjectPropertyExpression p, boolean direct) {
-        return new OWLObjectPropertyNodeSet(objects(p).relatives(p,false,direct));
-    }
-    public synchronized Node<OWLObjectPropertyExpression> getEquivalentObjectProperties(OWLObjectPropertyExpression p) {
-        return objects(p).equivalents(p);
-    }
     public synchronized NodeSet<OWLObjectPropertyExpression> getDisjointObjectProperties(OWLObjectPropertyExpression p) {
-        return new OWLObjectPropertyNodeSet(objects(p).disjoints(p));
+        return new OWLObjectPropertyNodeSet(objects(p).disjoints(p,this::disjoint));
     }
     public Node<OWLObjectPropertyExpression> getInverseObjectProperties(OWLObjectPropertyExpression p) {
         return getEquivalentObjectProperties(inverse(p));
@@ -202,7 +183,7 @@ abstract class PropertyReasoner extends ClassReasonerBase {
         return data(p).equivalents(p);
     }
     public synchronized NodeSet<OWLDataProperty> getDisjointDataProperties(OWLDataPropertyExpression p) {
-        return new OWLDataPropertyNodeSet(data(p).disjoints(p.asOWLDataProperty()));
+        return new OWLDataPropertyNodeSet(data(p).disjoints(p.asOWLDataProperty(),this::disjoint));
     }
 
     private NodeSet<OWLClass> domains(OWLClassExpression subject, boolean direct) {
@@ -230,6 +211,7 @@ abstract class PropertyReasoner extends ClassReasonerBase {
         return result;
     }
     public NodeSet<OWLNamedIndividual> getObjectPropertyValues(OWLNamedIndividual a, OWLObjectPropertyExpression p) {
+        if (Compiler.modal(p.getNamedProperty())) return new OWLNamedIndividualNodeSet();
         return getInstances(DF.getOWLObjectHasValue(inverse(p),a),false);
     }
     public NodeSet<OWLNamedIndividual> getDifferentIndividuals(OWLNamedIndividual a) {
@@ -238,14 +220,8 @@ abstract class PropertyReasoner extends ClassReasonerBase {
     public synchronized Set<OWLLiteral> getDataPropertyValues(OWLNamedIndividual a, OWLDataProperty p) {
         checkQuery(p);
         checkQuery(a);
-        if (literals == null) {
-            literals = new HashSet<>();
-            new OWLObjectWalker<>(new ArrayList<>(getReasonerAxioms())).walkStructure(new OWLObjectVisitorAdapter() {
-                @Override public void visit(OWLLiteral value) { literals.add(value); }
-            });
-        }
         Set<OWLLiteral> values = new HashSet<>();
-        for (OWLLiteral value : literals)
+        for (OWLLiteral value : literals())
             if (p.isOWLTopDataProperty() || isEntailed(DF.getOWLDataPropertyAssertionAxiom(p,a,value))) values.add(value);
         return values;
     }

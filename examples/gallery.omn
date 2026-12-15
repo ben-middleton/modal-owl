@@ -1,0 +1,35 @@
+Prefix: : <https://example.org/gallery#>
+Prefix: rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+Ontology: <https://example.org/gallery>
+    Annotations: rdfs:comment "The gallery's spring catalogue."@en
+
+ObjectProperty: :createdBy
+    InverseOf: Annotations: rdfs:comment "Catalogue credits run in both directions."@en
+        :created
+
+ObjectProperty: :created
+
+DataProperty: :serial
+
+Class: :Work
+
+Class: :OnDisplay
+    SubClassOf: :Work
+
+Class: :Exhibit
+    SubClassOf: necessarily :Work
+    DisjointUnionOf: Annotations: rdfs:comment "Classify exhibits by whether they can be displayed."@en
+        (:Exhibit and possibly :OnDisplay), (:Exhibit and necessarily not :OnDisplay)
+
+Class: (possibly :OnDisplay)
+    HasKey: Annotations: rdfs:comment "The artist and catalogue number identify the work."@en
+        inverse (:created), :serial
+
+Individual: :Lin
+    Types: necessarily (inverse (:createdBy) min 1 :Work)
+    Facts: Annotations: rdfs:comment "From the artist's catalogue."@en
+        inverse (:createdBy) :Sunrise
+
+Individual: :Sunrise
+    Types: :Exhibit, possibly :OnDisplay
+    Facts: :serial "2025-9"

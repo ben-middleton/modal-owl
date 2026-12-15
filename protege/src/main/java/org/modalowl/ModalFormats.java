@@ -6,9 +6,11 @@ import java.util.regex.Pattern;
 import java.util.*;
 import org.semanticweb.owlapi.vocab.Namespaces;
 import org.semanticweb.owlapi.annotations.HasPriority;
+import org.semanticweb.owlapi.apibinding.OWLManager;
 import org.semanticweb.owlapi.formats.*;
 import org.semanticweb.owlapi.io.*;
 import org.semanticweb.owlapi.model.*;
+import org.semanticweb.owlapi.model.parameters.OntologyCopy;
 import org.semanticweb.owlapi.manchestersyntax.parser.ManchesterOWLSyntaxOntologyParser;
 import org.semanticweb.owlapi.manchestersyntax.renderer.ManchesterSyntaxStorer;
 import org.semanticweb.owlapi.rdf.turtle.parser.TurtleOntologyParser;
@@ -104,7 +106,7 @@ final class ModalFormats {
             try {
                 OWLDocumentFormat parsed = parser.parse(new StringDocumentSource(text,base),o,config);
                 if (!headers.isEmpty()) Manchester.restoreHeaders(o,headers);
-                if (rdf != null) rdf.restoreKeys(o);
+                if (rdf != null) rdf.restoreInverses(o);
                 OWLOntologyLoaderMetaData meta = parsed.getOntologyLoaderMetaData();
                 if (meta instanceof RDFParserMetaData && !((RDFParserMetaData)meta).getUnparsedTriples().isEmpty())
                     throw new OWLRuntimeException("Unparsed modal RDF triples: " + ((RDFParserMetaData)meta).getUnparsedTriples());
@@ -137,17 +139,50 @@ final class ModalFormats {
             return standard().canStoreOntology(f);
         }
 
+        // OWLAPI 4 omits annotations on two Manchester frame sections and
+        // drops them when reversing an inverse assertion for RDF. Only copy
+        // affected ontologies. Never edit the live model during a save.
+        private OWLOntology forRenderer(OWLOntology o) throws OWLOntologyCreationException {
+            Set<OWLAxiom> skip = new HashSet<>();
+            if (kind == Kind.MANCHESTER) {
+                for (var ax : o.getAxioms(AxiomType.DISJOINT_UNION)) if (ax.isAnnotated()) skip.add(ax);
+                for (var ax : o.getAxioms(AxiomType.INVERSE_OBJECT_PROPERTIES)) if (ax.isAnnotated()) skip.add(ax);
+            } else {
+                for (var ax : o.getAxioms(AxiomType.OBJECT_PROPERTY_ASSERTION))
+                    if (ax.isAnnotated() && ax.getProperty().isAnonymous()) skip.add(ax);
+            }
+            if (skip.isEmpty()) return o;
+            OWLOntologyManager manager = OWLManager.createOWLOntologyManager();
+            OWLOntology copy = manager.copyOntology(o,OntologyCopy.SHALLOW);
+            manager.setOntologyDocumentIRI(copy,o.getOWLOntologyManager().getOntologyDocumentIRI(o));
+            manager.removeAxioms(copy,skip);
+            for (OWLAxiom ax : skip) {
+                if (ax instanceof OWLObjectPropertyAssertionAxiom) {
+                    var forward = ((OWLObjectPropertyAssertionAxiom)ax).getSimplified();
+                    manager.addAxiom(copy,forward.getAnnotatedAxiom(ax.getAnnotations()));
+                } else {
+                    // Manchester.generalAxioms writes these sections separately.
+                    // Keep declarations for names used only in those sections.
+                    for (OWLEntity e : ax.getSignature())
+                        if (!e.isBuiltIn() && !copy.containsEntityInSignature(e))
+                            manager.addAxiom(copy,manager.getOWLDataFactory().getOWLDeclarationAxiom(e));
+                }
+            }
+            return copy;
+        }
+
         protected void storeOntology(OWLOntology o, Writer out, OWLDocumentFormat format)
                 throws OWLOntologyStorageException {
-            if (!(format instanceof Format) && !o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE)
-                    && !(kind == Kind.MANCHESTER && (!o.getGeneralClassAxioms().isEmpty()
-                    || o.getAxioms(AxiomType.HAS_KEY).stream().anyMatch(k -> k.getClassExpression().isAnonymous())))) {
-                standard().storeOntology(o,new WriterDocumentTarget(out),format);
-                return;
-            }
             try {
+                OWLOntology render = forRenderer(o);
+                if (render == o && !(format instanceof Format) && !o.containsObjectPropertyInSignature(Compiler.MODAL_ROLE)
+                        && !(kind == Kind.MANCHESTER && (!o.getGeneralClassAxioms().isEmpty()
+                        || o.getAxioms(AxiomType.HAS_KEY).stream().anyMatch(k -> k.getClassExpression().isAnonymous())))) {
+                    standard().storeOntology(o,new WriterDocumentTarget(out),format);
+                    return;
+                }
                 if (kind == Kind.TURTLE) {
-                    new ModalTurtle(o,out,format).render();
+                    new ModalTurtle(render,out,format).render();
                     return;
                 }
                 PrefixDocumentFormat f = format.asPrefixOWLOntologyFormat();
@@ -156,7 +191,7 @@ final class ModalFormats {
                     ManchesterSyntaxDocumentFormat mf = new ManchesterSyntaxDocumentFormat();
                     mf.copyPrefixesFrom(f);
                     mf.setPrefix("owl:", Namespaces.OWL.toString());
-                    new ManchesterSyntaxStorer().storeOntology(o,target,mf);
+                    new ManchesterSyntaxStorer().storeOntology(render,target,mf);
                     Set<String> names = new HashSet<>();
                     names.add(Manchester.ROLE);
                     mf.getPrefixName2PrefixMap().forEach((p,ns) -> {
@@ -168,7 +203,7 @@ final class ModalFormats {
                 } else {
                     RDFXMLDocumentFormat rf = new RDFXMLDocumentFormat();
                     rf.copyPrefixesFrom(f);
-                    new RDFXMLStorer().storeOntology(o,target,rf);
+                    new RDFXMLStorer().storeOntology(render,target,rf);
                     ModalRdf rdf = new ModalRdf();
                     rdf.parser(true).parse(new StringReader(target.toString()),
                         o.getOWLOntologyManager().getOntologyDocumentIRI(o).toString());
@@ -176,7 +211,7 @@ final class ModalFormats {
                     rdf.write(out,true);
                 }
                 out.flush();
-            } catch (IOException e) { throw new OWLOntologyStorageException(e); }
+            } catch (IOException | OWLOntologyCreationException e) { throw new OWLOntologyStorageException(e); }
         }
     }
 }

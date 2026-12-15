@@ -9,6 +9,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 type Neighbors = BTreeMap<(Id, Id), BTreeSet<Id>>;
 type Values = BTreeSet<(Id, Id)>;
 
+pub(crate) struct PropertyValues {
+    pub objects: Values,
+    pub data: Values,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Fact {
     pub node: Id,
@@ -58,6 +63,29 @@ impl World {
             x = p;
         }
         x
+    }
+
+    // This is the same test as membership in "r some {b}": a role
+    // successor must carry b's public singleton label. A witness template
+    // with no such label is not a named value. Universal roles are implicit.
+    pub fn values(&self, slot: Id, names: &BTreeMap<Id, Id>) -> PropertyValues {
+        let x = self.representative(slot + 1);
+        let mut objects = Values::new();
+        for (&(_, r), targets) in self.outgoing.range((x, 0)..=(x, Id::MAX)) {
+            if r != UNIVERSAL {
+                for y in targets {
+                    for b in &self.labels[y] {
+                        if names.contains_key(b) {
+                            objects.insert((r, *b));
+                        }
+                    }
+                }
+            }
+        }
+        PropertyValues {
+            objects,
+            data: self.concrete.get(&x).cloned().unwrap_or_default(),
+        }
     }
 
     fn mark(&mut self, x: Id, c: Id) {

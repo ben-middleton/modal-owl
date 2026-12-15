@@ -2,9 +2,11 @@
 //! Each def appends one expression, with backward references to earlier IDs.
 //! "actual A C" requires membership of nominal A in C at the evaluation world.
 //! "sub L R" is necessary, including when L is a nominal. A batch uses either
-//! "query L R", "instance A C", "consistent", "satisfiable C" and "types A"
+//! "query L R", "instance A C", "consistent", "satisfiable C", "types A" and "values A"
 //! lines in any order, or one "classify ID ..." for the necessary hierarchy.
 //! "types A" returns all entailed expression IDs, or '*' for inconsistency.
+//! "values A" lists actual non-universal property values as "o R NAME" and
+//! "d R LITERAL" triples on one line, or '*' for inconsistency.
 //! "classify" returns one row per ID listing entailed IDs from that list.
 //! A '*' in this batch means the subclass is necessarily empty.
 use super::*;
@@ -32,6 +34,7 @@ enum Query {
     Sub(Id, Id),
     Instance(Id, Id),
     Types(Id),
+    Values(Id),
     Consistent,
     Satisfiable(Id),
 }
@@ -116,6 +119,7 @@ fn line(o: &mut Ontology, w: &[&str], queries: &mut Vec<Query>) -> Result<(), St
         ["query", a, b] => queries.push(Query::Sub(c(a)?, c(b)?)),
         ["instance", a, b] => queries.push(Query::Instance(nominal(a)?, c(b)?)),
         ["types", a] => queries.push(Query::Types(nominal(a)?)),
+        ["values", a] => queries.push(Query::Values(nominal(a)?)),
         ["consistent"] => queries.push(Query::Consistent),
         ["satisfiable", a] => queries.push(Query::Satisfiable(c(a)?)),
         _ => return Err("unknown or malformed statement".into()),
@@ -177,7 +181,7 @@ pub fn run(input: impl BufRead, mut output: impl Write) -> Result<(), String> {
             match query {
                 Query::Sub(a, b) => groups.entry(a).or_default().push((i, b)),
                 Query::Instance(a, b) => answers[i] = classifier.is_instance(a, b),
-                Query::Types(_) => {}
+                Query::Types(_) | Query::Values(_) => {}
                 Query::Consistent => answers[i] = classifier.is_consistent(),
                 Query::Satisfiable(a) => answers[i] = classifier.is_satisfiable(a),
             }
@@ -193,6 +197,18 @@ pub fn run(input: impl BufRead, mut output: impl Write) -> Result<(), String> {
                 if let Some(types) = classifier.types(subject) {
                     for id in types {
                         write!(output, "{id} ").map_err(|e| e.to_string())?;
+                    }
+                    writeln!(output).map_err(|e| e.to_string())?;
+                } else {
+                    writeln!(output, "*").map_err(|e| e.to_string())?;
+                }
+            } else if let Query::Values(subject) = query {
+                if let Some(values) = classifier.values(subject) {
+                    for (r, name) in values.objects {
+                        write!(output, "o {r} {name} ").map_err(|e| e.to_string())?;
+                    }
+                    for (r, literal) in values.data {
+                        write!(output, "d {r} {literal} ").map_err(|e| e.to_string())?;
                     }
                     writeln!(output).map_err(|e| e.to_string())?;
                 } else {

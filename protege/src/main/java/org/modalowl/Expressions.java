@@ -41,6 +41,8 @@ final class Expressions implements OWLEntityChecker {
         if (name != null) names.computeIfAbsent(name,k -> new HashSet<>()).add(e);
     }
     private <T> T lookup(String name, Class<T> kind) {
+        if (name.length() >= 2 && name.startsWith("'") && name.endsWith("'"))
+            name = name.substring(1,name.length()-1);
         T found = null;
         for (OWLEntity e : names.getOrDefault(name,Collections.emptySet())) if (kind.isInstance(e)) {
             if (found != null) throw new IllegalArgumentException("Ambiguous name " + name + ". Use a full IRI.");
@@ -60,7 +62,7 @@ final class Expressions implements OWLEntityChecker {
             ontology.getOWLOntologyManager()::getOntologyLoaderConfiguration,ontology.getOWLOntologyManager().getOWLDataFactory());
         parser.setDefaultOntology(ontology);
         parser.setOWLEntityChecker(this);
-        Manchester.Translation translation = Manchester.translate(text);
+        Manchester.Translation translation = Manchester.translate(text,names::containsKey);
         parser.setStringToParse(translation.text);
         try { return parser.parseClassExpression(); }
         catch (ParserException error) {

@@ -9,14 +9,12 @@ import org.semanticweb.owlapi.reasoner.Node;
  * requested node, grouping equivalent properties before the direct filter. */
 final class PropertyHierarchy<P extends OWLPropertyExpression> {
     private final Set<P> signature;
-    private final BiPredicate<P,P> included, disjoint;
+    private final BiPredicate<P,P> included;
     private final Function<Set<P>,Node<P>> group;
 
-    PropertyHierarchy(Set<P> signature, BiPredicate<P,P> included, BiPredicate<P,P> disjoint,
-                      Function<Set<P>,Node<P>> group) {
+    PropertyHierarchy(Set<P> signature, BiPredicate<P,P> included, Function<Set<P>,Node<P>> group) {
         this.signature = signature;
         this.included = included;
-        this.disjoint = disjoint;
         this.group = group;
     }
 
@@ -40,7 +38,7 @@ final class PropertyHierarchy<P extends OWLPropertyExpression> {
         return result;
     }
 
-    Set<Node<P>> disjoints(P p) {
+    Set<Node<P>> disjoints(P p, BiPredicate<P,P> disjoint) {
         List<P> candidates = new ArrayList<>();
         for (P q : signature) if (disjoint.test(p,q)) candidates.add(q);
         return nodes(candidates);

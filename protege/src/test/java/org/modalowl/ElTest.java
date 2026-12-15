@@ -35,8 +35,47 @@ final class ElTest {
             require(dl.isConsistent(),"DL accepts negation");
         } finally { el.dispose(); dl.dispose(); }
         rangeInheritance();
+        propertyViews();
         String error = cliRejection("--el","satisfiable","examples/actual.ttl","necessarily Child");
         require(error.contains("Modal EL") && error.contains("Modal DL") && error.contains("necessarily Child"),error);
+    }
+
+    private static void propertyViews() throws Exception {
+        OWLOntologyManager m = manager();
+        OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/library.omn"));
+        Expressions e = new Expressions(o);
+        OWLObjectProperty borrows = e.getOWLObjectProperty("borrows"), loans = e.getOWLObjectProperty("loans");
+        OWLObjectProperty handles = e.getOWLObjectProperty("handles"), returns = e.getOWLObjectProperty("returns");
+        OWLObjectProperty impossible = df.getOWLObjectProperty(IRI.create(BASE+"impossible"));
+        OWLDataProperty id = e.getOWLDataProperty("id");
+        OWLNamedIndividual reader = e.getOWLIndividual("Rita"), book = e.getOWLIndividual("Hamlet");
+        OWLNamedIndividual copy = e.getOWLIndividual("Copy");
+        OWLAxiom sub = df.getOWLSubObjectPropertyOfAxiom(borrows,handles);
+        OWLAxiom data = df.getOWLDataPropertyAssertionAxiom(e.getOWLDataProperty("code"),book,"HB-7");
+        m.addAxiom(o,df.getOWLObjectPropertyDomainAxiom(impossible,df.getOWLNothing()));
+        OWLReasoner el = ModalOWL.elReasonerFactory().createReasoner(o);
+        try {
+            el.precomputeInferences(InferenceType.CLASS_HIERARCHY,InferenceType.CLASS_ASSERTIONS);
+            require(el.getSuperObjectProperties(loans,true).getFlattened().equals(Set.of(handles))
+                && el.getSubObjectProperties(handles,true).getFlattened().equals(Set.of(borrows,loans))
+                && el.getEquivalentObjectProperties(loans).contains(borrows),"direct parents and equivalent properties");
+            require(el.getBottomObjectPropertyNode().contains(impossible),"unsatisfiable property");
+            require(!el.getSubObjectProperties(df.getOWLTopObjectProperty(),false)
+                .containsEntity(df.getOWLObjectProperty(Compiler.MODAL_ROLE)),"marker in role hierarchy");
+            require(el.getObjectPropertyValues(reader,handles).getFlattened().equals(Set.of(book,copy))
+                && el.getObjectPropertyValues(copy,loans.getInverseProperty()).containsEntity(reader),"inferred actual edges");
+            require(el.getObjectPropertyValues(reader,returns).isEmpty(),"possible edge shown as actual");
+            require(el.getDataPropertyValues(copy,id).equals(Set.of(df.getOWLLiteral("HB-7"))),"actual literals");
+            require(el.isPrecomputed(InferenceType.CLASS_HIERARCHY) && el.isPrecomputed(InferenceType.CLASS_ASSERTIONS),
+                "value and property probes invalidated class caches");
+            m.removeAxioms(o,Set.of(sub,data));
+            require(el.getSuperObjectProperties(loans,true).containsEntity(handles)
+                && !el.getDataPropertyValues(book,id).isEmpty(),"buffered property changes");
+            el.flush();
+            require(!el.getSuperObjectProperties(loans,false).containsEntity(handles)
+                && el.getObjectPropertyValues(reader,handles).isEmpty()
+                && el.getDataPropertyValues(book,id).isEmpty(),"stale properties or values after flush");
+        } finally { el.dispose(); }
     }
 
     private static void rangeInheritance() throws Exception {

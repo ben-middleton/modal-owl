@@ -7,6 +7,7 @@ import java.io.File;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -16,7 +17,6 @@ import javax.swing.text.Element;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import org.protege.editor.core.ProtegeManager;
-import org.protege.editor.core.editorkit.EditorKitManager;
 import org.protege.editor.core.ui.workspace.WorkspaceViewsTab;
 import org.protege.editor.owl.*;
 import org.protege.editor.owl.model.*;
@@ -85,6 +85,7 @@ public final class EditorUITest {
             require(!(reader.getOntologyFormat(plain) instanceof ModalFormats.Format),"ordinary Turtle parser");
         }
         checkUnregistered();
+        checkBlankNodeIds();
     }
 
     // Discover the factories through the same extension registry as the
@@ -100,6 +101,14 @@ public final class EditorUITest {
         OWLOntologyManager m = OWLManager.createOWLOntologyManager();
         ModalOWL.install(m);
         OWLOntology o = m.loadOntologyFromOntologyDocument(new File("examples/actual.omn"));
+        OWLDataFactory df = m.getOWLDataFactory();
+        OWLObjectProperty borrows = df.getOWLObjectProperty(IRI.create("urn:library#borrows"));
+        OWLObjectProperty handles = df.getOWLObjectProperty(IRI.create("urn:library#handles"));
+        OWLObjectProperty marker = df.getOWLObjectProperty(Compiler.MODAL_ROLE);
+        OWLNamedIndividual reader = df.getOWLNamedIndividual(IRI.create("urn:library#reader"));
+        OWLNamedIndividual book = df.getOWLNamedIndividual(IRI.create("urn:library#book"));
+        m.addAxioms(o,Set.of(df.getOWLSubObjectPropertyOfAxiom(borrows,handles),
+            df.getOWLObjectPropertyAssertionAxiom(borrows,reader,book)));
         if (startInBackground) {
             OWLOntology active = model.getOWLOntologyManager().createOntology(o.getAxioms());
             SwingUtilities.invokeAndWait(() -> model.setActiveOntology(active));
@@ -117,6 +126,10 @@ public final class EditorUITest {
                 OWLReasoner reasoner = startInBackground ? startReasoner(model) : info.getReasonerFactory().createReasoner(o);
                 try {
                     require(reasoner.getReasonerName().equals(name),"engine name " + name);
+                    require(reasoner.getSuperObjectProperties(borrows,true).containsEntity(handles)
+                        && reasoner.getObjectPropertyValues(reader,handles).containsEntity(book),"inferred property views " + name);
+                    require(reasoner.getSuperObjectProperties(marker,true).isEmpty()
+                        && reasoner.getObjectPropertyValues(reader,marker).isEmpty(),"browsing the internal property " + name);
                     require(reasoner.getInstances(child,false).containsEntity(language.getOWLIndividual("p")),
                         "actual instance after switching to " + name);
                     require(reasoner.getSubClasses(back,false).containsEntity(child) == name.equals("Modal DL"),
@@ -127,6 +140,9 @@ public final class EditorUITest {
                             "the installed DL reasoner distinguishes absence from possible absence");
                     }
                     if (startInBackground) {
+                        var tree = model.getOWLHierarchyManager().getInferredOWLObjectPropertyHierarchyProvider();
+                        require(tree.getParents(borrows).contains(handles) && tree.getChildren(handles).contains(borrows),
+                            "inferred object property tree " + name);
                         OWLAxiom law = model.getOWLDataFactory().getOWLSubClassOfAxiom(child,language.parse("possibly Adult"));
                         OWLOntology active = model.getActiveOntology();
                         require(reasoner.isEntailed(law),"expected law before editing");
@@ -145,13 +161,13 @@ public final class EditorUITest {
         System.err.println("Switched between registered Modal EL and Modal DL reasoners successfully.");
     }
 
-    // The desktop posts the completion event on the Swing thread, so this
-    // check runs in the headless test where the test driver is off the EDT.
+    // The desktop posts completion on the Swing thread. Wait off the EDT.
     private static OWLReasoner startReasoner(OWLModelManager model) throws Exception {
         OWLReasonerManager choices = model.getOWLReasonerManager();
         CountDownLatch done = new CountDownLatch(1);
         OWLModelManagerListener listener = e -> {
-            if (e.isType(EventType.ONTOLOGY_CLASSIFIED)) done.countDown();
+            if (e.isType(EventType.ONTOLOGY_CLASSIFIED) && choices.getReasonerStatus() == ReasonerStatus.INITIALIZED)
+                done.countDown();
         };
         model.addListener(listener);
         try {
@@ -227,20 +243,99 @@ public final class EditorUITest {
         }
     }
 
+    // Long explicit blank node names exercise RDF4J's JAXB dependency. This
+    // must run in the installed bundle class loader, not just on the classpath.
+    private static void checkBlankNodeIds() throws Exception {
+        OWLOntologyManager m = OWLManager.createOWLOntologyManager();
+        ModalOWL.install(m);
+        String node = "_:expressionWithMoreThanThirtyTwoCharacters";
+        String doc = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+            + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+            + "<urn:A> a owl:Class ; rdfs:subClassOf " + node + " . <urn:B> a owl:Class .\n"
+            + node + " owl:possibilityOf <urn:B> .";
+        OWLOntology opened = m.loadOntologyFromOntologyDocument(new StringDocumentSource(doc));
+        OWLDataFactory df = m.getOWLDataFactory();
+        require(opened.containsAxiom(df.getOWLSubClassOfAxiom(df.getOWLClass(IRI.create("urn:A")),
+            ModalOWL.possible(df.getOWLClass(IRI.create("urn:B"))))),"long RDF node name in a packaged parser");
+    }
+
     public static void run() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            OWLEditorKit kit = new OWLEditorKit(new OWLEditorKitFactory());
-            EditorKitManager kits = ProtegeManager.getInstance().getEditorKitManager();
-            try {
-                checkReasonerMenu(kit.getOWLModelManager(),false);
-                exerciseEditors(kit);
-                exerciseObjectProperties(kit);
-                exerciseOpen(kit);
-            }
-            catch (Exception e) { throw new AssertionError(e); }
-            finally { kits.removeEditorKit(kit); kit.dispose(); }
-        });
+        FutureTask<OWLEditorKit> create = new FutureTask<>(() -> new OWLEditorKit(new OWLEditorKitFactory()));
+        SwingUtilities.invokeAndWait(create);
+        OWLEditorKit kit = create.get();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    checkReasonerMenu(kit.getOWLModelManager(),false);
+                    exerciseEditors(kit);
+                    exerciseObjectProperties(kit);
+                } catch (Exception e) { throw new AssertionError(e); }
+            });
+            exerciseSynchronization(kit);
+            SwingUtilities.invokeAndWait(() -> {
+                try { exerciseOpen(kit); }
+                catch (Exception e) { throw new AssertionError(e); }
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                ProtegeManager.getInstance().getEditorKitManager().removeEditorKit(kit);
+                kit.dispose();
+            });
+        }
         checkUnregistered();
+        checkBlankNodeIds();
+    }
+
+    private static void exerciseSynchronization(OWLEditorKit kit) throws Exception {
+        OWLModelManager model = kit.getOWLModelManager();
+        OWLReasonerManager choices = model.getOWLReasonerManager();
+        String previous = choices.getCurrentReasonerFactoryId();
+        String el = choices.getInstalledReasonerFactories().stream().filter(ElReasonerInfo.class::isInstance)
+            .findFirst().orElseThrow().getReasonerId();
+        Path file = Files.copy(Path.of("examples/library.omn"),
+            Files.createTempDirectory(Path.of(System.getProperty("user.home")),"library-").resolve("library.omn"));
+        SwingUtilities.invokeAndWait(() -> {
+            model.setLoadErrorHandler(null);
+            try { require(kit.handleLoadFrom(file.toUri()),"Open library"); }
+            catch (Exception e) { throw new AssertionError(e); }
+            choices.setCurrentReasonerFactoryId(el);
+        });
+        OWLOntology o = model.getActiveOntology();
+        Expressions e = new Expressions(o);
+        OWLAxiom invalid = model.getOWLDataFactory().getOWLSubClassOfAxiom(e.getOWLClass("Reader"),
+            e.parse("necessarily Member"));
+        List<String> messages = new ArrayList<>();
+        CountDownLatch shown = new CountDownLatch(1);
+        javax.swing.Timer watch = new javax.swing.Timer(50,event -> {
+            readProfileDialog(messages);
+            if (!messages.isEmpty()) shown.countDown();
+        });
+        try {
+            startReasoner(model);
+            var tree = model.getOWLHierarchyManager().getInferredOWLObjectPropertyHierarchyProvider();
+            require(tree.getParents(e.getOWLObjectProperty("loans")).contains(e.getOWLObjectProperty("handles")),
+                "inferred property hierarchy in the desktop workspace");
+            SwingUtilities.invokeAndWait(() -> {
+                model.applyChange(new AddAxiom(o,invalid));
+                watch.start();
+                require(choices.classifyAsynchronously(EnumSet.of(InferenceType.CLASS_HIERARCHY)),"synchronize");
+            });
+            require(shown.await(15,TimeUnit.SECONDS),"missing profile error after synchronization");
+            SwingUtilities.invokeAndWait(() -> {
+                watch.stop();
+                require(messages.size() == 1 && messages.get(0).contains("Reader SubClassOf necessarily Member")
+                    && messages.get(0).contains("Select Modal DL"),"synchronization dialog " + messages);
+                model.getHistoryManager().undo();
+            });
+            require(!o.containsAxiom(invalid) && startReasoner(model).getInstances(e.parse("possibly (borrows some Book)"),false)
+                .containsEntity(e.getOWLIndividual("Ada")),"recovery after Undo");
+        } finally {
+            SwingUtilities.invokeAndWait(() -> {
+                watch.stop();
+                choices.killCurrentReasoner();
+                choices.setCurrentReasonerFactoryId(previous);
+            });
+        }
     }
 
     private static void exerciseObjectProperties(OWLEditorKit kit) {
@@ -441,6 +536,16 @@ public final class EditorUITest {
             }
             field.setText("necessarily");
             require(!field.isWellFormed(),"missing box operand accepted");
+            for (String keyword : Manchester.MODAL) {
+                OWLClass named = df.getOWLClass(IRI.create("urn:test:ui#" + keyword));
+                model.applyChange(new AddAxiom(o,df.getOWLDeclarationAxiom(named)));
+                field.setText("'" + keyword + "'");
+                require(named.equals(editor.getEditedObject()),"quoted class " + keyword);
+                editor.setEditedObject(named);
+                require(field.isWellFormed() && named.equals(editor.getEditedObject()),"reopen class " + keyword);
+                field.setText("possibly '" + keyword + "'");
+                require(ModalOWL.possible(named).equals(editor.getEditedObject()),"quoted modal operand " + keyword);
+            }
         } finally { frame.dispose(); }
 
         OWLNamedIndividual p = df.getOWLNamedIndividual(IRI.create("urn:test:ui#p"));
@@ -547,20 +652,23 @@ public final class EditorUITest {
         }
     }
 
+    // Inspect and close the native dialog in its modal event loop.
+    private static void readProfileDialog(List<String> messages) {
+        for (java.awt.Window w : java.awt.Window.getWindows()) {
+            if (!(w instanceof JDialog) || !w.isShowing()) continue;
+            JDialog dialog = (JDialog)w;
+            if (!"An error occurred during reasoning".equals(dialog.getTitle())
+                    && !"Reasoner error".equals(dialog.getTitle())) continue;
+            try {
+                for (Component c : dialog.getContentPane().getComponents())
+                    if (c instanceof JOptionPane) messages.add(((JOptionPane)c).getMessage().toString());
+            } finally { dialog.dispose(); }
+        }
+    }
+
     private static void checkProfileDialog(OWLEditorKit kit, ProfileViolation error) {
-        // Inspect and close the native dialog in its modal event loop.
         List<String> messages = new ArrayList<>();
-        SwingUtilities.invokeLater(() -> {
-            for (java.awt.Window w : java.awt.Window.getWindows()) {
-                if (!(w instanceof JDialog) || !w.isShowing()) continue;
-                JDialog dialog = (JDialog)w;
-                if (!"An error occurred during reasoning".equals(dialog.getTitle())) continue;
-                try {
-                    for (Component c : dialog.getContentPane().getComponents())
-                        if (c instanceof JOptionPane) messages.add(((JOptionPane)c).getMessage().toString());
-                } finally { dialog.dispose(); }
-            }
-        });
+        SwingUtilities.invokeLater(() -> readProfileDialog(messages));
         new UIReasonerExceptionHandler(kit.getOWLWorkspace()).handle(error);
         require(messages.size() == 1 && messages.get(0).contains("Axiom: A SubClassOf necessarily")
             && messages.get(0).contains("requires a simple object property"),"profile dialog " + messages);

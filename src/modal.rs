@@ -234,6 +234,12 @@ impl<'a> Classifier<'a> {
             .map(|w| &w.labels[&w.representative(slot + 1)])
     }
 
+    pub(crate) fn values(&mut self, subject: Id) -> Option<local::PropertyValues> {
+        self.evaluation_world()?;
+        let slot = self.presence.slot(subject);
+        Some(self.actual.as_ref()?.values(slot, &self.presence.slots))
+    }
+
     /// Actual class assertion entailment. As for subsumption, inconsistency
     /// entails every assertion. The subject must be a nominal.
     pub fn is_instance(&mut self, subject: Id, class: Id) -> bool {

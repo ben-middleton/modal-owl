@@ -76,7 +76,8 @@ def build():
         'Bundle-Version': '1.1.0', 'Bundle-Category': 'protege', 'Bundle-Name': 'Modal EL and Modal DL',
         'Export-Package': 'org.modalowl;version="1.1.0"',
         'Require-Bundle': 'org.protege.editor.owl,org.protege.editor.core.application,org.semanticweb.owl.owlapi,org.semanticweb.hermit,com.google.guava',
-        'Import-Package': 'org.slf4j,javax.xml.parsers,javax.xml.datatype,javax.xml.namespace,org.xml.sax,org.xml.sax.helpers,org.xml.sax.ext,org.w3c.dom,javax.xml.validation,javax.xml.transform,javax.xml.transform.dom,javax.xml.transform.stream',
+        # RDF4J uses HexBinaryAdapter for blank node IDs longer than 32 characters.
+        'Import-Package': 'org.slf4j,javax.xml.bind.annotation.adapters,javax.xml.parsers,javax.xml.datatype,javax.xml.namespace,org.xml.sax,org.xml.sax.helpers,org.xml.sax.ext,org.w3c.dom,javax.xml.validation,javax.xml.transform,javax.xml.transform.dom,javax.xml.transform.stream',
         'Bundle-ClassPath': ','.join(['.'] + ['lib/' + j.name for j in embedded])
     }
     with ZipFile(JAR, 'w', ZIP_DEFLATED) as z:

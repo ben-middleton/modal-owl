@@ -11,6 +11,7 @@ import org.eclipse.rdf4j.rio.helpers.XMLParserSettings;
 import org.eclipse.rdf4j.rio.rdfxml.*;
 import org.eclipse.rdf4j.rio.turtle.*;
 import org.semanticweb.owlapi.model.OWLHasKeyAxiom;
+import org.semanticweb.owlapi.model.OWLEquivalentObjectPropertiesAxiom;
 import org.semanticweb.owlapi.model.OWLObjectProperty;
 import org.semanticweb.owlapi.model.OWLOntology;
 import org.semanticweb.owlapi.model.OWLPropertyExpression;
@@ -32,7 +33,7 @@ final class ModalRdf {
     private static IRI owl(String s) { return VF.createIRI(Namespaces.OWL.toString() + s); }
     final Model graph = new LinkedHashModel();
     final Map<String,String> prefixes = new LinkedHashMap<>();
-    private final Map<IRI,IRI> inverseKeys = new HashMap<>();
+    private final Map<IRI,IRI> inverseAliases = new HashMap<>();
 
     RDFParser parser(boolean xml) {
         RDFParser parser = xml ? new RDFXMLParser() : new TurtleParser();
@@ -51,7 +52,10 @@ final class ModalRdf {
         if (graph.contains(null,ON,ROLE))
             throw new OWLRuntimeException("Reserved Modal OWL implementation property in input");
         decodeInverseKeys();
-        if (terms.isEmpty()) return !inverseKeys.isEmpty();
+        // The same loss can occur before the first modal edit or after
+        // removal of the final operator. Keep this check ahead of fallback.
+        decodeAnnotatedInverses();
+        if (terms.isEmpty()) return !inverseAliases.isEmpty();
         Set<Resource> checked = new HashSet<>();
         for (Statement t : terms) {
             Resource node = t.getSubject();
@@ -79,6 +83,35 @@ final class ModalRdf {
         return true;
     }
 
+    private IRI inverseAlias(IRI role) {
+        IRI alias = inverseAliases.computeIfAbsent(role,r -> VF.createIRI("urn:uuid:" + UUID.randomUUID()));
+        graph.add(alias,TYPE,owl("ObjectProperty"));
+        return alias;
+    }
+
+    // OWLAPI 4 loses annotations on owl:inverseOf and can also drop an
+    // unrelated assertion while consuming that reification. Parse P inverse Q
+    // as P equivalent to an alias for inverse(Q), including its annotations.
+    private void decodeAnnotatedInverses() {
+        IRI inverse = owl("inverseOf"), equivalent = owl("equivalentProperty");
+        IRI source = owl("annotatedSource"), property = owl("annotatedProperty"), target = owl("annotatedTarget");
+        Set<Statement> originals = new HashSet<>();
+        for (Resource ax : new ArrayList<>(graph.filter(null,property,inverse).subjects())) {
+            Set<Value> subjects = graph.filter(ax,source,null).objects(), objects = graph.filter(ax,target,null).objects();
+            if (subjects.size() != 1 || objects.size() != 1) throw new OWLRuntimeException("Invalid inverse property annotation.");
+            Value left = subjects.iterator().next(), right = objects.iterator().next();
+            if (!(left instanceof IRI) || !(right instanceof IRI)) continue;
+            IRI alias = inverseAlias((IRI)right);
+            originals.add(VF.createStatement((IRI)left,inverse,right));
+            graph.add((IRI)left,equivalent,alias);
+            graph.remove(ax,property,inverse);
+            graph.add(ax,property,equivalent);
+            graph.remove(ax,target,right);
+            graph.add(ax,target,alias);
+        }
+        graph.removeAll(originals);
+    }
+
     // OWLAPI 4 interprets inverse expressions in owl:hasKey lists as
     // property names made from blank-node IDs. Give each inverse a
     // temporary IRI, including in a reified copy of an annotated key.
@@ -99,20 +132,18 @@ final class ModalRdf {
                 if (roles.size() != 1 || !(roles.iterator().next() instanceof IRI))
                     throw new OWLRuntimeException("Expected one inverse object property in owl:hasKey.");
                 IRI role = (IRI)roles.iterator().next();
-                IRI alias = inverseKeys.computeIfAbsent(role,r -> VF.createIRI("urn:uuid:" + UUID.randomUUID()));
                 graph.remove(entry);
-                graph.add(cell,FIRST,alias);
-                graph.add(alias,TYPE,owl("ObjectProperty"));
+                graph.add(cell,FIRST,inverseAlias(role));
                 if (!graph.contains(null,null,blank)) graph.remove(blank,owl("inverseOf"),role);
             }
         }
     }
 
-    void restoreKeys(OWLOntology o) {
-        if (inverseKeys.isEmpty()) return;
+    void restoreInverses(OWLOntology o) {
+        if (inverseAliases.isEmpty()) return;
         var manager = o.getOWLOntologyManager();
         var df = manager.getOWLDataFactory();
-        for (Map.Entry<IRI,IRI> entry : inverseKeys.entrySet()) {
+        for (Map.Entry<IRI,IRI> entry : inverseAliases.entrySet()) {
             OWLObjectProperty alias = df.getOWLObjectProperty(org.semanticweb.owlapi.model.IRI.create(entry.getValue().stringValue()));
             OWLObjectProperty role = df.getOWLObjectProperty(org.semanticweb.owlapi.model.IRI.create(entry.getKey().stringValue()));
             for (var axiom : o.getReferencingAxioms(alias)) if (axiom instanceof OWLHasKeyAxiom) {
@@ -122,8 +153,15 @@ final class ModalRdf {
                 properties.add(role.getInverseProperty());
                 manager.removeAxiom(o,key);
                 manager.addAxiom(o,df.getOWLHasKeyAxiom(key.getClassExpression(),properties,key.getAnnotations()));
+            } else if (axiom instanceof OWLEquivalentObjectPropertiesAxiom) {
+                var properties = ((OWLEquivalentObjectPropertiesAxiom)axiom).getProperties();
+                var left = properties.stream().filter(p -> !p.equals(alias)).findFirst().orElseThrow();
+                manager.removeAxiom(o,axiom);
+                manager.addAxiom(o,df.getOWLInverseObjectPropertiesAxiom(left,role,axiom.getAnnotations()));
             }
             manager.removeAxioms(o,o.getDeclarationAxioms(alias));
+            if (o.containsEntityInSignature(alias.getIRI()))
+                throw new OWLRuntimeException("Could not restore an inverse property expression.");
         }
     }
 
