@@ -31,7 +31,7 @@
 \maketitle
 
 \begin{abstract}
-We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. Class assertions and positive and negative property assertions hold at the evaluation world. Subclass axioms and keys hold throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. Every name denotes an actual object, which may be absent elsewhere. The reduction accommodates rigid identity, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification takes polynomial time. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
+We extend OWL~2~EL with \textsf{S4} possibility in every class-expression position. Class assertions and positive and negative property assertions hold at the evaluation world. Subclass axioms and keys hold throughout the accessible worlds. In particular, $C(a)$ and $\{a\}\sqsubseteq C$ express actual and necessary membership respectively. We reduce consistency, satisfiability, instance checking and subsumption to polynomially many ordinary consistency tests of polynomial size. Every name denotes an actual object, which may be absent elsewhere. The reduction accommodates rigid identity, keys and datatypes. Lean verifies the reduction relative to an ordinary consistency procedure. If equivalent object properties are expanded into mutual inclusions before the chain-range check, the decision problems are $\mathsf P$-complete and classification is $\mathsf{FP}$-complete under logspace metric reductions. The literal check on unexpanded axioms admits an $\mathsf{EXPTIME}$-hard fragment even without possibility.
 \end{abstract}
 
 \section{Introduction}
@@ -339,7 +339,7 @@ By Corollaries~\ref{cor:forward} and~\ref{cor:backward},
   \quad\Longleftrightarrow\quad
   L(\mathcal O)_{\mathsf{S4}}\models L(\Phi)\sqsubseteq L(\Psi).
 \]
-The translation replaces each possibility by one existential node and leaves atomic classes unchanged. The fresh role's reflexivity and transitivity axioms add one and three symbols respectively. Thus $\#L(\mathcal O)_{\mathsf{S4}}=\#\mathcal O+4$ and the translated query has unchanged size. The translation takes linear time. Ordinary subsumption and classification now give both bounds \cite{envelope,further}.
+The translation replaces each possibility by one existential node and leaves atomic classes unchanged. The fresh role's reflexivity and transitivity axioms add one and three symbols respectively. Thus $\#L(\mathcal O)_{\mathsf{S4}}=\#\mathcal O+4$ and the translated query has unchanged size. The translation takes linear time. Ordinary subsumption and classification now give both bounds \cite{envelope,further}. Appendix~\ref{app:classification} gives the matching $\mathsf{FP}$-hardness result for classification.
 \end{proof}
 
 Thus one ordinary classification suffices for this fragment, and translated inputs within the supported language of a classifier such as ELK can be passed to it directly \cite{elk}. For the full profile, we use ordinary consistency tests at several worlds.
@@ -397,7 +397,7 @@ For example, consider
 \]
 Take the reflexive closure of $w\preceq u$ on two worlds, with one object $p^*$ in both. It is a child only at $w$ and an adult only at $u$. All three axioms hold at $w$. Replacing the first by $\{p\}\sqsubseteq\mathsf{Child}$ makes the ontology inconsistent, since $p^*$ would have to be a child even in the world where it is an adult.
 
-We allow arbitrary class expressions well formed with the ontology in queries. In particular, a self restriction must use a simple role. Input size counts the finite axiom closure, signature and query, with resolved names and decoded literal values. Classification computes the necessary inclusions between the requested atomic classes.
+Queries may use any class expression well formed with the ontology. Self restrictions require simple roles. Input size counts the axiom closure, signature and query with resolved names and decoded literals. Classification computes all necessary inclusions between requested class names.
 
 \paragraph{Range inheritance.}
 The chain condition of \cite[\S2.2.6]{profiles} says that if $r_1\circ\cdots\circ r_k\sqsubseteq s$ for $k\ge 2$, then every range imposed on $s$ must also be imposed on $r_k$. A range is imposed directly or by following zero or more single-property subproperty axioms to a declared range. We distinguish two ways of applying this syntactic test.
@@ -405,10 +405,10 @@ The chain condition of \cite[\S2.2.6]{profiles} says that if $r_1\circ\cdots\cir
 \item The \emph{literal check} follows only explicit \textsf{SubObjectPropertyOf} steps in the axiom closure.
 \item The \emph{expanded check} first treats each \textsf{EquivalentObjectProperties} list as mutual single-property inclusions. This is the form of range inheritance used by the ordinary completion argument below \cite[\S3]{further}.
 \end{itemize}
-For both readings we apply the OWL simplicity and hierarchy restrictions with every pair of equivalent properties linked in both directions \cite[\S11]{syntax}. Expansion preserves the interpretation of the role axioms \cite[\S9.2.2]{syntax}. It can change the outcome of the syntactic check. In particular, expanding an equivalence can reveal a range on the head of a chain.
+Both readings link equivalent properties in both directions for the OWL simplicity and hierarchy restrictions \cite[\S11]{syntax}. Expansion preserves the meaning of role axioms \cite[\S9.2.2]{syntax} but can reveal a range on the head of a chain and hence change the result of the check.
 
 \begin{theorem}\label{thm:profile}
-For the full syntax, consistency, class satisfiability, actual and necessary instance checking and subsumption each reduce in polynomial time to polynomially many ordinary consistency queries of polynomial size. The reduction preserves each of the two range checks. On inputs passing the expanded check, these decision problems are $\mathsf P$-complete in combined complexity. The hardness results for queries already hold with atomic class arguments. Classification and enumeration of the entailed instances over a finite signature take polynomial time.
+Consistency, class satisfiability, actual and necessary instance checking and subsumption reduce in polynomial time to polynomially many ordinary consistency queries of polynomial size. The reduction preserves both range checks. With the expanded check, these decisions are $\mathsf P$-complete in combined complexity, with hardness already for atomic class arguments. Classification is then $\mathsf{FP}$-complete under logspace metric reductions, and enumerating entailed instances over a finite signature takes polynomial time.
 \end{theorem}
 
 \begin{proposition}\label{prop:alias}
@@ -623,7 +623,7 @@ The domain translation uses one additional class per distinct range, one presenc
 
 For hardness, reduce the monotone circuit value problem \cite{circuit}. Use a class per gate. Put a fresh start class $S$ below every true input, each input of an OR gate below its output, and the intersection of the two inputs of an AND gate below its output. With final gate $O$, $S\sqsubseteq O$ follows exactly for a true circuit. For a false circuit take one reflexive world with one object belonging to $S$ and exactly the true gate classes. These laws contain neither actual assertions nor role axioms.
 
-For actual instance checking, add $S(a)$ and ask for $O(a)$. For necessary instance checking, add $\{a\}\sqsubseteq S$ and ask for $\{a\}\sqsubseteq O$. The same one-object countermodel works for both. Alternatively add $O\sqsubseteq\bot$. Then $S$ is satisfiable at the point exactly for a false circuit, as is the ontology with $S(a)$ added. These are logspace reductions, and $\mathsf P$ is closed under complement. For arbitrary class expressions, fresh classes $X,Y$ and the laws $X\sqsubseteq A$, $B\sqsubseteq Y$ reduce $A\sqsubseteq B$ to $X\sqsubseteq Y$. A countermodel extends by interpreting $X$ as $A$ and $Y$ as $B$ at each world, and any counterexample to $X\sqsubseteq Y$ is one to $A\sqsubseteq B$.
+For actual instance checking, add $S(a)$ and ask for $O(a)$. For necessary instance checking, add $\{a\}\sqsubseteq S$ and ask for $\{a\}\sqsubseteq O$. The same one-object countermodel works for both. Alternatively add $O\sqsubseteq\bot$. Then $S$ is satisfiable at the point exactly for a false circuit, as is the ontology with $S(a)$ added. These are logspace reductions, and $\mathsf P$ is closed under complement. Appendix~\ref{app:classification} proves the classification lower bound by encoding all output bits in a single hierarchy. For arbitrary class expressions, fresh classes $X,Y$ and the laws $X\sqsubseteq A$, $B\sqsubseteq Y$ reduce $A\sqsubseteq B$ to $X\sqsubseteq Y$. A countermodel extends by interpreting $X$ as $A$ and $Y$ as $B$ at each world, and any counterexample to $X\sqsubseteq Y$ is one to $A\sqsubseteq B$.
 \end{proof}
 
 The varying-domain convention affects entailment even with a single rigid name. For example, let $\{a\}\sqsubseteq\Diamond K$ and $\exists U.(\{a\}\sqcap K)\sqsubseteq\{a\}$. A world where $a$ realizes $K$ has domain $\{a^*\}$. With constant object domains these axioms entail $\top\sqsubseteq\{a\}$. Under the semantics of Theorem~\ref{thm:profile} the root can contain an additional object. Give it a singleton successor where $a$ alone realizes $K$ and take the reflexive closure of the two-world chain. Appendix~\ref{app:constant} proves that with constant domains atomic subsumption is $\mathsf{NP}$-hard with $U$ alone, or with one nominal and one ordinary property in the absence of $U$. The related nominal hardness proof for standpoint $\mathcal{EL}$ uses a global standpoint and box axioms enforcing rigidity of concept names \cite[\S4.3]{standpoint}. Here the atomic classes may vary freely.
@@ -745,7 +745,7 @@ The polynomial $P$ bounds normalization, $n'$ bounds the domain translation, and
 \[
                     (2b+F_b+4)(b+14).
 \]
-These are upper bounds on syntax and calls. The paper supplies the translation in Section~\ref{sec:counterpart}, the ordinary procedure in Lemma~\ref{lem:ordinary}, the circuit reduction and the hardness argument for Proposition~\ref{prop:alias}. Lean checks the local encoding in that proposition, the one-world embedding and the reduction to atomic queries. The direct variant in Section~\ref{sec:direct}, the executable reasoner, parsing, profile validation, the identification of concrete datatype value spaces with exact types, and the running time of the varying-domain algorithm are outside the formalization. For constant domains, Lean verifies the polynomial-time machine reductions in Appendix~\ref{app:constant}.
+These are upper bounds on syntax and calls. The paper supplies the translation in Section~\ref{sec:counterpart}, the ordinary procedure in Lemma~\ref{lem:ordinary}, the circuit reduction for decision problems and the hardness argument for Proposition~\ref{prop:alias}. Lean checks the local encoding in that proposition, the one-world embedding and the reduction to atomic queries. The direct variant in Section~\ref{sec:direct}, the executable reasoner, parsing, profile validation, the identification of concrete datatype value spaces with exact types, and the running time of the full varying-domain subsumption algorithm are outside the formalization. Lean verifies the constant-domain reductions in Appendix~\ref{app:constant} and the classification results detailed in Appendix~\ref{app:classification}.
 
 \begin{thebibliography}{99}
 \bibitem{envelope}
@@ -789,6 +789,10 @@ W3C. \href{https://www.w3.org/TR/owl2-syntax/}{OWL 2 Web Ontology Language Struc
 R.~M.~Karp.
 \href{https://doi.org/10.1007/978-1-4684-2001-2_9}{Reducibility among combinatorial problems}.
 In \emph{Complexity of Computer Computations}, pp.~85--103, 1972.
+\bibitem{metric}
+A.~Pavan, R.~Tewari and N.~V.~Vinodchandran.
+\href{https://eccc.weizmann.ac.il/report/2010/009/}{On the Power of Unambiguity in Logspace}.
+ECCC TR10-009, 2010.
 \end{thebibliography}
 
 \clearpage
@@ -946,4 +950,134 @@ boundary violations. From a satisfying assignment we can choose any one of
 the selected tiles at each cell. Lean checks this correspondence and compiles
 the combined reduction to each fragment into a deterministic machine running
 in polynomial time in the input bit length.
+\clearpage
+\section{Classification as a function problem}\label{app:classification}
+
+A subsumption test returns one bit. Classification returns the entire relation
+$H$ of Section~2. For an input signature $A_0,\ldots,A_{k-1}$ of distinct
+class names, write the answer as a Boolean matrix in row order,
+\[
+    H_{ij}=1 \quad\Longleftrightarrow\quad
+    \mathcal O\models_{\mathsf{S4}} A_i\sqsubseteq A_j .
+\]
+This includes the diagonal and both directions of any equivalence. The
+matrix and the list of all entailed pairs in signature order are
+interconvertible in logarithmic space given the signature. One can scan
+the list for each pair, or emit a pair for each set bit.
+
+The class $\mathsf{FP}$ consists of functions on binary strings computed
+in deterministic polynomial time. We require correct classification on
+legal inputs. A \emph{logspace metric reduction} of $f$ to classification
+uses two deterministic logspace transducers $h,g$ with $h(x)$ legal and
+\[
+                         f(x)=g\bigl(x,H(h(x))\bigr).
+\]
+Thus $g$ has read-only access to $x$ and one classification result
+\cite{metric}. Both transducers have write-only output. The space bound
+matters here. A polynomial-time postprocessor could compute any
+$f\in\mathsf{FP}$ from $x$ alone.
+
+\begin{proposition}\label{prop:classification}
+Under the expanded range check, classification is $\mathsf{FP}$-complete
+under logspace metric reductions. Hardness already holds for consistent
+ontologies containing only inclusions $B_1\sqcap\cdots\sqcap B_r\sqsubseteq C$
+where all $B_i$ and $C$ are class names. The empty conjunction denotes $\top$.
+\end{proposition}
+\begin{proof}
+The signature is part of the input. The $k^2$ atomic tests in the proof of
+Theorem~\ref{thm:profile} therefore compute the matrix in polynomial time.
+
+For hardness fix $f\in\mathsf{FP}$ and a polynomial bound $p$ on its
+output length. For $0\leq i<p(|x|)$ and $b\in\{0,1\}$, the predicate
+\[
+                i<|f(x)|\ \land\ f(x)_i=b
+\]
+is in $\mathsf P$. By the logspace completeness of monotone circuit
+value \cite{circuit}, a single logspace procedure on $(x,i,b)$ produces
+a circuit with assigned inputs that evaluates to this predicate.
+
+Apply the gate construction in the proof of Theorem~\ref{thm:profile}
+to all these circuits. Share just the start class $S$, prefix every gate
+identifier by $(i,b)$, and call the final gates $O_{i,b}$. Include all
+names in the signature, placing $S$ first and the $O_{i,b}$ next in
+lexicographic order. Gate induction gives the positive inclusions. A
+single object in one reflexive world, belonging to $S$ and exactly the
+true gates of all the circuits, refutes all the other proposed outputs
+simultaneously. Hence
+\[
+   \mathcal O_x\models_{\mathsf{S4}}S\sqsubseteq O_{i,b}
+       \quad\Longleftrightarrow\quad i<|f(x)|\ \land\ f(x)_i=b .
+\]
+The transducer can regenerate each circuit as needed, using logarithmic
+space for its indices and work tape. For each $i$ in order the
+decoder reads the two indicated entries of the first row. It writes the
+unique selected bit, skipping the position if neither entry is set. This
+also returns the empty string correctly.
+\end{proof}
+
+\clearpage
+\subsection*{Lean verification}
+
+The namespace \texttt{ModalEL.FP} gives a direct construction of the
+monotone gates. All outputs share the same deterministic computation.
+This avoids taking the completeness of circuit value as a hypothesis.
+
+\paragraph{From a computation to inclusions.}
+Fix a deterministic machine with a finite set of states, a finite
+alphabet and a fixed finite family of stacks. It reads the top symbols
+at each step and can retain, pop or push one symbol on each stack.
+A halted configuration remains unchanged. Initially the data stack holds
+$x$ and all other stacks are empty. Let $n=|x|$ and let $q$ be a
+polynomial time bound evaluated at $n$.
+Put $R=n+q+1$ and $W=R+q$. Each stack has length less than $R$ at step $q$.
+
+Use a class for each possible state at time $t$ and one for each possible
+column value at $(t,i)$. Column zero is a boundary marker. Column $i+1$
+records the tuple of symbols at depth $i$ on all stacks, including a
+distinguished empty value. Inclusions from $S$ supply the initial state,
+the initial columns through $W+1$ and the boundary at each time.
+The state and column one determine the next state. Together with columns
+$i,i+1,i+2$, they determine the next value of column $i+1$ for $i<W$.
+Each row of these fixed transition tables gives an inclusion with the
+corresponding premises conjoined.
+
+Induction on $t$ derives the true state and the true columns $j$ with
+$j+t\leq W+1$. This covers all output positions at $t=q$. Assigning one
+object exactly the true facts gives the converse. Each symbol on the
+final data stack yields a bit or the empty string. A final inclusion marks
+$O_{i,b}$ when the symbol at depth $i$ displays $b$. The decoder skips
+auxiliary symbols as well as empty positions. Theorems
+\texttt{Simulation.entry} and \texttt{Simulation.extract} verify the
+entries and the concatenated output.
+
+\paragraph{Space and encoding.}
+The transducers have fixed loop nesting, indexed reads and binary
+arithmetic on lengths, constants and loop indices. The preprocessor uses
+$(a+b)^2+a$ to encode a pair of indices, with separate tags for each kind
+of class. Theorem \texttt{Log.Stream.logspace} bounds the work registers
+and arithmetic temporaries by a program-dependent constant times
+$1+\lfloor\log_2\max(1,n)\rfloor$ bits. Indexed reads can rescan a tape
+with a binary counter. Theorems \texttt{Full.preprocessing} and
+\texttt{Emit.postprocessing} verify the exact input and output words
+in the binary tree encoding. Theorem \texttt{Full.input\_size} bounds
+the generated input length in bits by a polynomial in $n$. Each matrix
+entry occupies five bits including its list marker, with the Boolean
+value at offset three.
+
+\paragraph{Scope.}
+Theorem \texttt{Full.hard} proves the lower bound for every profile
+admitting these conjunction inclusions. Theorem
+\texttt{Full.complete\_iff} proves that classification for such a profile
+is $\mathsf{FP}$-complete exactly when atomic subsumption is in $\mathsf P$.
+One direction computes all entries and the other reads a specified entry.
+Theorem \texttt{Full.from\_checker} applies the upper bound to a
+polynomial-time implementation of the verified checker given correct
+answers to its ordinary queries. The paper supplies the full
+single-pair running-time argument in Theorem~\ref{thm:profile}.
+
+For the conjunction fragment, \texttt{Full.positive\_complete} verifies
+both bounds unconditionally on the same OWL encoding. Its classifier
+starts with the row's source name and adds heads whose premises are all
+present. One pass per rule suffices since each pass that adds a name
+fires some rule for the first time.
 \end{document}

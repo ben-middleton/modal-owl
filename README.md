@@ -4,10 +4,12 @@ ModalOWL ships two reasoners in one Protégé Desktop plugin. Both are also avai
 
 | Protégé reasoner | Language | Accessibility | Combined complexity | CLI | Paper |
 | --- | --- | --- | --- | --- | --- |
-| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possibly` | S4, reflexive and transitive | P-complete for consistency, satisfiability, subsumption and instance checking<br>Polynomial time for classification | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
+| **Modal EL** | [OWL 2 EL](https://www.w3.org/TR/owl2-profiles/#OWL_2_EL) with `possibly` | S4, reflexive and transitive | P-complete for consistency, satisfiability, subsumption and instance checking<br>FP-complete for classification | `--el` | [EL subsumption and property ranges](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) |
 | **Modal DL** | [OWL 2 DL](https://www.w3.org/TR/owl2-syntax/) with `possibly` and `necessarily` | S5, reflexive, transitive and symmetric | N2ExpTime-complete for consistency and satisfiability<br>co-N2ExpTime-complete for subsumption and instance checking<br>FP<sup>N2ExpTime</sup><sub>∥</sub>-complete for classification | `--dl` (default) | [DL reasoning and complexity](formal-results/papers/modal-dl/modal-dl-s5.pdf) |
 
 Both rows assume [varying domains](#individual-names-and-varying-domains). [Modal EL](#modal-el) uses the expanded range check. [Modal DL](#modal-dl) assumes regular role hierarchies and, for unary datatypes, the paper’s capacity condition. When role automata can be built in polynomial time, NExpTime replaces N2ExpTime throughout the DL row. The symbol ∥ denotes parallel oracle queries.
+
+Classification returns all entailed inclusions between the requested named classes. FP is the class of functions computable in polynomial time. The classification bounds use logspace metric reductions for Modal EL and polynomial-time metric reductions for Modal DL.
 
 Both reasoners distinguish facts at the actual world from laws that hold at every accessible world. The choice of reasoner can change the answer even when an ontology uses only EL constructors and possibility.
 
@@ -210,7 +212,7 @@ Both engines [represent local domains](formal-results/local-domains.md) with a p
 
 The [EL compiler](protege/src/main/java/org/modalowl/ElCompiler.java) checks the profile and sends the imports closure and queries to the bundled [Rust classifier](src/modal.rs). It checks the chain-range condition after expanding equivalent object properties into mutual inclusions. Every range inherited by the head of a property chain must also be inherited by its last property.
 
-S4 permits an accessible world to have fewer reachable worlds than the actual one. The classifier uses saturation to propagate the consequences of possibility, keeping separate tests for the actual facts and for necessary inclusions. The [Modal EL paper](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) ([LaTeX](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.tex)) proves P-completeness for the four decision problems under the range condition. See the [EL verification](formal-results/README.md#original-owl-2-el-and-s4-result) for the assumptions and query bounds.
+S4 permits an accessible world to have fewer reachable worlds than the actual one. The classifier uses saturation to propagate the consequences of possibility, keeping separate tests for the actual facts and for necessary inclusions. The [Modal EL paper](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf) ([LaTeX](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.tex)) proves P-completeness for the four decision problems and FP-completeness for classification under the range condition. [Appendix B](formal-results/papers/modal-el/adding-a-possibility-operator-to-el.pdf#page=26) shows how a single hierarchy encodes the entire output of any polynomial-time computation. See the [EL verification](formal-results/README.md#original-owl-2-el-and-s4-result) for the assumptions and query bounds.
 
 ### Modal DL
 

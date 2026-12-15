@@ -8,8 +8,14 @@ import ModalEL.PointedExamples
 import ModalEL.PresenceHierarchy
 import ModalEL.PresenceExample
 import ModalEL.ConstantHardness
+import ModalEL.FP.Results
 
-/-! Section 4 and Appendix A of the accompanying paper.
+/-! Section 4 and Appendices A and B of the accompanying paper.
+`FP.Full.hard` proves FP-hardness of classification under logspace
+metric reductions. `FP.Full.complete_iff` identifies polynomial-time
+atomic subsumption as the precise condition for FP-completeness.
+`FP.Full.positive_complete` supplies both bounds unconditionally for
+the conjunction fragment.
 `ConstantDomain.np_hard` proves the two constant-domain lower bounds
 from arbitrary nondeterministic polynomial-time computations.
 The public varying-domain semantics is checked by
